@@ -1,0 +1,22 @@
+{
+  "name": "teatro-dos-mortos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jogo de sobrevivência contra zumbis em 3D (WebGL) com controles de toque para Android",
+  "scripts": {
+    "build": "node build.mjs",
+    "test:sim": "node tests/sim.test.mjs",
+    "test:browser": "node tests/browser.test.mjs",
+    "serve": "node serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  }
+}

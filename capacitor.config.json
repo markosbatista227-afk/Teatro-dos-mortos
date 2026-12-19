@@ -1,0 +1,8 @@
+{
+  "appId": "br.teatrodosmortos.game",
+  "appName": "Teatro dos Mortos",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https" }
+}
