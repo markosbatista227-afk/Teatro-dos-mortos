@@ -40,7 +40,21 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../gradle.log
+
+      - name: Salvar o final do registro de erro
+        if: failure()
+        run: |
+          mkdir -p /tmp/lg && tail -n 120 gradle.log > /tmp/lg/gradle-tail.log
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git checkout --orphan build-logs
+          git rm -rf . -q
+          cp /tmp/lg/gradle-tail.log .
+          git add gradle-tail.log
+          git commit -q -m "log do build"
+          git push -f origin build-logs
 
       - name: Publicar o APK em Releases
         uses: softprops/action-gh-release@v2
