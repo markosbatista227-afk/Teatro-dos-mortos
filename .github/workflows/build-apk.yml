@@ -46,7 +46,13 @@ jobs:
       - name: Salvar o final do registro de erro
         if: failure()
         run: |
-          mkdir -p /tmp/lg && tail -n 120 gradle.log > /tmp/lg/gradle-tail.log
+          mkdir -p /tmp/lg
+          {
+            echo "=== git status ==="; git status --short | head -20
+            echo "=== build.gradle linhas 48-60 ==="; sed -n 48,60p android/capacitor-cordova-android-plugins/build.gradle | cat -A | head -20
+            echo "=== cordova.variables.gradle ==="; cat android/capacitor-cordova-android-plugins/cordova.variables.gradle
+            echo "=== erro do Gradle ==="; grep -vE "^\s+at (org|java|groovy|jdk)" gradle.log | tail -n 60
+          } > /tmp/lg/gradle-tail.log
           git config user.name github-actions
           git config user.email actions@github.com
           git checkout --orphan build-logs
