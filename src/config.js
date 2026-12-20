@@ -116,7 +116,7 @@ export function zombieCount(r) {
 }
 
 export const QUALITY = {
-  low: { maxAlive: 14, pixelRatio: 0.7, fogParticles: 0, lamps: 2, antialias: false, particles: 80 },
-  medium: { maxAlive: 18, pixelRatio: 0.9, fogParticles: 10, lamps: 3, antialias: false, particles: 160 },
-  high: { maxAlive: 24, pixelRatio: 1.25, fogParticles: 22, lamps: 4, antialias: true, particles: 260 },
+  low: { maxAlive: 14, pixelRatio: 0.75, fogParticles: 0, lamps: 2, antialias: false, particles: 80 },
+  medium: { maxAlive: 18, pixelRatio: 1.0, fogParticles: 12, lamps: 3, antialias: true, particles: 160 },
+  high: { maxAlive: 24, pixelRatio: 1.4, fogParticles: 22, lamps: 4, antialias: true, particles: 260 },
 };

@@ -1,0 +1,32 @@
+import { createRequire } from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const { chromium } = require('playwright');
+import path from 'node:path';
+const url = 'file://' + path.resolve('dist/teatro-dos-mortos.html');
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ctx = await browser.newContext({ viewport: { width: 960, height: 440 }, hasTouch: true, isMobile: true });
+const page = await ctx.newPage();
+const errors = []; page.on('pageerror', e => errors.push(e.message));
+let fails = 0; const ok = (c, m) => { console.log(c ? '  OK ' : ' FALHA', m); if (!c) fails++; };
+await page.goto(url + '?seed=5&q=medium'); await page.waitForSelector('#opt-f');
+await page.evaluate(() => window.__tdm.start()); await page.waitForTimeout(400);
+const r = await page.evaluate(() => { const b = document.getElementById('btn-fire').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+const st = () => page.evaluate(() => ({ yaw: window.__tdm.game.player.yaw, pitch: window.__tdm.game.player.pitch, shots: window.__tdm.game.stats.shots }));
+const a = await st();
+await page.mouse.move(r.x, r.y); await page.mouse.down(); await page.waitForTimeout(120);
+await page.mouse.move(r.x - 80, r.y - 20, { steps: 8 }); await page.waitForTimeout(150); await page.mouse.up();
+const b = await st();
+ok(Math.abs(b.yaw - a.yaw) > 0.1, `arrastar o botão ATIRAR gira a câmera (yaw ${a.yaw.toFixed(2)} -> ${b.yaw.toFixed(2)})`);
+ok(b.shots > a.shots, `e continua atirando (${b.shots - a.shots} tiros)`);
+// opção desligada: não gira
+await page.evaluate(() => { window.__tdm.input.fireLook = false; });
+await page.mouse.move(r.x, r.y); await page.mouse.down(); await page.mouse.move(r.x - 80, r.y, { steps: 6 }); await page.mouse.up();
+const c = await st();
+ok(Math.abs(c.yaw - b.yaw) < 0.01, 'com a opção desligada o botão não gira a câmera');
+// editor compacto
+await page.evaluate(() => window.__tdm.pause()); await page.tap('#edit-hud-2');
+const bar = await page.evaluate(() => { const r = document.getElementById('edit-bar').getBoundingClientRect(); return { w: r.width, h: r.height }; });
+ok(bar.w < 300 && bar.h < 60, `barra do editor compacta (${bar.w.toFixed(0)}x${bar.h.toFixed(0)})`);
+await page.screenshot({ path: 'shots/42_editor_compacto.png' });
+console.log('erros JS:', errors.length ? errors.join('; ') : 'nenhum');
+await browser.close(); process.exit(fails || errors.length ? 1 : 0);

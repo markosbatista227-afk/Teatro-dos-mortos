@@ -64,13 +64,12 @@ body.editing #stick-hint { display:grid; }
 body.editing .drag { pointer-events:auto; touch-action:none; cursor:grab; z-index:70; outline:2px dashed var(--gold); outline-offset:5px; background-color:rgba(255,207,74,.10); }
 body.editing #health { height:20px; }
 body.editing #prompt, body.editing #banner, body.editing #perk-msg { display:none; }
-#edit-bar { position:fixed; z-index:80; left:50%; top:50%; transform:translate(-50%,-50%); display:none; flex-direction:column; align-items:center; gap:6px; padding:12px 16px; border-radius:12px; background:rgba(8,6,8,.88); border:1px solid #fff3; text-align:center; max-width:min(86vw,420px); transition:opacity .15s; }
+#edit-bar { position:fixed; z-index:80; left:50%; bottom:max(34px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:none; align-items:center; gap:8px; padding:5px 8px; border-radius:20px; background:rgba(8,6,8,.82); border:1px solid #fff3; text-align:center; transition:opacity .15s; }
 body.editing #edit-bar { display:flex; }
 body.dragging #edit-bar { opacity:.15; pointer-events:none; }
-#edit-bar b { color:var(--gold); letter-spacing:2px; font-size:13px; }
-#edit-bar span { font-size:12px; color:#cbbf9f; line-height:1.4; }
-#edit-bar .row { display:flex; gap:8px; }
-#edit-bar .bigbtn { font-size:15px; min-width:0; padding:9px 18px; margin:2px; }
+#edit-bar b { color:var(--gold); letter-spacing:1px; font-size:10px; white-space:nowrap; }
+#edit-bar .row { display:flex; gap:6px; }
+#edit-bar .bigbtn { font:900 12px Impact,'Arial Black',sans-serif; letter-spacing:1.5px; min-width:0; padding:6px 12px; margin:0; border-radius:14px; }
 
 /* controles de toque */
 .btn { position:fixed; z-index:15; border-radius:50%; background:rgba(10,10,14,.45); border:2px solid rgba(255,255,255,.28); color:#fff; display:none; place-items:center; font:800 11px/1.1 sans-serif; text-align:center; letter-spacing:.5px; touch-action:none; backdrop-filter: blur(2px); }
@@ -159,6 +158,7 @@ h2 { margin:0 0 6px; font: 900 clamp(30px,7vw,60px)/1 Impact, 'Arial Black', san
     <select id="opt-q"><option value="low">Baixo (celulares fracos)</option><option value="medium">Médio</option><option value="high">Alto</option></select>
     <label for="opt-s">Sensibilidade</label><input id="opt-s" type="range" min="0.4" max="2.2" step="0.05" value="1">
     <label for="opt-a">Disparo automático ao mirar</label><input id="opt-a" type="checkbox">
+    <label for="opt-f">Girar a câmera arrastando o botão ATIRAR</label><input id="opt-f" type="checkbox" checked>
     <label for="opt-m">Som</label><input id="opt-m" type="checkbox" checked>
   </div>
   <div class="help" id="help-touch"><b>Controles:</b> arraste na metade esquerda para andar (empurre até a borda para correr) · arraste na metade direita para olhar · <b>ATIRAR</b>, <b>MIRAR</b> (liga/desliga), <b>RECAR.</b>, <b>TROCAR</b> arma, <b>GRANADA</b>, <b>FACA</b> · <b>USAR</b>: toque para comprar, segure para reparar barricadas.</div>
@@ -188,7 +188,7 @@ h2 { margin:0 0 6px; font: 900 clamp(30px,7vw,60px)/1 Impact, 'Arial Black', san
   <button class="bigbtn alt" id="restart3">RECOMEÇAR</button>
 </div>
 
-<div id="edit-bar"><b>PERSONALIZAR HUD</b><span>Arraste cada botão ou bloco para o canto que preferir. A posição fica salva.</span><div class="row"><button class="bigbtn" id="edit-done">CONCLUÍDO</button><button class="bigbtn alt" id="edit-reset">PADRÃO</button></div></div>
+<div id="edit-bar"><b>ARRASTE OS ITENS</b><div class="row"><button class="bigbtn" id="edit-done">OK</button><button class="bigbtn alt" id="edit-reset">PADRÃO</button></div></div>
 
 <div id="rotate">Gire o celular para o modo paisagem para jogar.</div>
 <div id="fps"></div>

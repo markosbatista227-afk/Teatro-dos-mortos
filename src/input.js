@@ -12,6 +12,7 @@ export class Input {
     this.looks = new Map();
     this.btnHeld = {};
     this.aimToggle = false;
+    this.fireLook = true;
     this.enabled = false;
     this.onPause = null;
     this.bindTouch();
@@ -95,6 +96,18 @@ export class Input {
       el.addEventListener('contextmenu', e => e.preventDefault());
     };
     bind('btn-fire', () => { inp.fire = true; }, () => { inp.fire = false; });
+    // arrastar o dedo no botão ATIRAR também gira a câmera (mira e atira ao mesmo tempo)
+    const fireEl = document.getElementById('btn-fire');
+    let fl = null;
+    fireEl?.addEventListener('pointerdown', (e) => { if (this.enabled) fl = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+    fireEl?.addEventListener('pointermove', (e) => {
+      if (!this.enabled || !fl || e.pointerId !== fl.id || !this.fireLook) return;
+      const dx = e.clientX - fl.x, dy = e.clientY - fl.y; fl.x = e.clientX; fl.y = e.clientY;
+      const s = 0.0042 * this.sens * (inp.aim ? 0.6 : 1);
+      inp.lookX -= dx * s; inp.lookY -= dy * s;
+    });
+    const endFl = (e) => { if (fl && e.pointerId === fl.id) fl = null; };
+    fireEl?.addEventListener('pointerup', endFl); fireEl?.addEventListener('pointercancel', endFl);
     bind('btn-aim', () => { this.aimToggle = !this.aimToggle; inp.aim = this.aimToggle; document.getElementById('btn-aim').classList.toggle('active', this.aimToggle); });
     bind('btn-reload', () => { inp.pressed.reload = true; });
     bind('btn-swap', () => { inp.pressed.swap = true; });

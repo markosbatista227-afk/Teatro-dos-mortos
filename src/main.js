@@ -14,7 +14,7 @@ const params = new URLSearchParams(location.search);
 const defaults = () => {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-  return { quality: mobile ? (weak ? 'low' : 'medium') : 'high', sens: 1, auto: false, sound: true, best: 0 };
+  return { quality: mobile ? (weak ? 'low' : 'medium') : 'high', sens: 1, auto: false, fireLook: true, sound: true, best: 0 };
 };
 function loadSettings() {
   try { return Object.assign(defaults(), JSON.parse(localStorage.getItem('tdm-settings') || '{}')); } catch { return defaults(); }
@@ -37,15 +37,16 @@ catch (err) {
   throw err;
 }
 let mode = 'menu'; // menu | playing | paused | over | win
-input.sens = settings.sens;
+input.sens = settings.sens; input.fireLook = settings.fireLook;
 if (input.touchMode) document.body.classList.add('touch');
 else { $('help-touch').style.display = 'none'; $('help-kb').style.display = 'block'; }
 
 // controles do menu
-$('opt-q').value = settings.quality; $('opt-s').value = settings.sens; $('opt-a').checked = settings.auto; $('opt-m').checked = settings.sound;
+$('opt-q').value = settings.quality; $('opt-s').value = settings.sens; $('opt-a').checked = settings.auto; $('opt-m').checked = settings.sound; $('opt-f').checked = settings.fireLook;
 $('opt-q').onchange = (e) => { settings.quality = e.target.value; saveSettings(); location.reload(); };
 $('opt-s').oninput = (e) => { settings.sens = +e.target.value; input.sens = settings.sens; saveSettings(); };
 $('opt-a').onchange = (e) => { settings.auto = e.target.checked; saveSettings(); };
+$('opt-f').onchange = (e) => { settings.fireLook = e.target.checked; input.fireLook = settings.fireLook; saveSettings(); };
 $('opt-m').onchange = (e) => { settings.sound = e.target.checked; audio.setEnabled(settings.sound); saveSettings(); };
 
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }

@@ -8,7 +8,7 @@ function mk(c, repeat = true) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 2;
+  t.anisotropy = 4;
   return t;
 }
 function grain(ctx, w, h, n, a, dark = true) {
