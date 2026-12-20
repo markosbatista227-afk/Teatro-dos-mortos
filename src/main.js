@@ -4,6 +4,7 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { Hud } from './hud.js';
+import { Layout } from './layout.js';
 import { WEAPONS } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ const canvas = $('game');
 const input = new Input(document.body);
 const audio = new GameAudio();
 const hud = new Hud();
+const layout = new Layout();
 let game = new Game({ quality: settings.quality, seed: params.get('seed') ? +params.get('seed') : undefined });
 let renderer;
 try { renderer = new Renderer(canvas, game, settings.quality); }
@@ -54,6 +56,15 @@ async function goFullscreen() {
     if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
   } catch { /* nem todo navegador permite */ }
 }
+
+// personalizar HUD: some o menu, deixa arrastar e volta para a tela de onde veio
+let editFrom = 'scr-start';
+function editHud(from) { editFrom = from; show(''); layout.setEditing(true); }
+function doneEdit() { layout.setEditing(false); show(editFrom); }
+$('edit-hud-1').onclick = () => editHud('scr-start');
+$('edit-hud-2').onclick = () => editHud('scr-pause');
+$('edit-done').onclick = doneEdit;
+$('edit-reset').onclick = () => { layout.reset(); layout.setEditing(true); };
 
 function newGame() {
   game = new Game({ quality: settings.quality });
@@ -193,7 +204,7 @@ function loop(now) {
 // gancho de depuração/teste automatizado
 window.__tdm = {
   get game() { return game; }, get renderer() { return renderer; }, input, audio, hud,
-  get mode() { return mode; }, start: startFresh, pause, dispatch,
+  get mode() { return mode; }, layout, start: startFresh, pause, dispatch,
 };
 
 requestAnimationFrame((t) => { last = t; loop(t); });

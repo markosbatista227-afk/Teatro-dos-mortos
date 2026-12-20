@@ -25,7 +25,7 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; overscroll
 @keyframes popup { 0%{opacity:1; transform:translateY(0)} 100%{opacity:0; transform:translateY(-22px)} }
 #perks { display:flex; gap:5px; margin-top:6px; }
 .perk { width:26px; height:26px; border-radius:6px; border:2px solid #fff3; display:grid; place-items:center; font: 900 13px sans-serif; color:#fff; text-shadow:none; }
-#hud-top-right { right:calc(max(14px, env(safe-area-inset-right)) + 58px); top:max(10px, env(safe-area-inset-top)); text-align:right; }
+#hud-top-right { min-width:130px; right:calc(max(14px, env(safe-area-inset-right)) + 58px); top:max(10px, env(safe-area-inset-top)); text-align:right; }
 #wname { font-size:12px; letter-spacing:2px; color:#cbb; text-transform:uppercase; }
 #ammo { font: 900 40px/1 Impact, 'Arial Black', sans-serif; color:#fff; }
 #ammo .res { font-size:22px; color:#bbb; margin-left:4px; }
@@ -58,6 +58,20 @@ html, body { margin:0; height:100%; background:#000; overflow:hidden; overscroll
 @keyframes arc { 0%{opacity:1} 100%{opacity:0} }
 #perk-msg { left:50%; top:16%; transform:translateX(-50%); font:800 18px sans-serif; color:#fff; opacity:0; text-align:center; }
 #perk-msg.show { animation: banner 2.4s ease-out forwards; }
+
+/* modo de edição do HUD */
+body.editing .btn { display:grid; }
+body.editing #stick-hint { display:grid; }
+body.editing .drag { pointer-events:auto; touch-action:none; cursor:grab; z-index:70; outline:2px dashed var(--gold); outline-offset:5px; background-color:rgba(255,207,74,.10); }
+body.editing #health { height:20px; }
+body.editing #prompt, body.editing #banner, body.editing #perk-msg { display:none; }
+#edit-bar { position:fixed; z-index:80; left:50%; top:50%; transform:translate(-50%,-50%); display:none; flex-direction:column; align-items:center; gap:6px; padding:12px 16px; border-radius:12px; background:rgba(8,6,8,.88); border:1px solid #fff3; text-align:center; max-width:min(86vw,420px); transition:opacity .15s; }
+body.editing #edit-bar { display:flex; }
+body.dragging #edit-bar { opacity:.15; pointer-events:none; }
+#edit-bar b { color:var(--gold); letter-spacing:2px; font-size:13px; }
+#edit-bar span { font-size:12px; color:#cbbf9f; line-height:1.4; }
+#edit-bar .row { display:flex; gap:8px; }
+#edit-bar .bigbtn { font-size:15px; min-width:0; padding:9px 18px; margin:2px; }
 
 /* controles de toque */
 .btn { position:fixed; z-index:15; border-radius:50%; background:rgba(10,10,14,.45); border:2px solid rgba(255,255,255,.28); color:#fff; display:none; place-items:center; font:800 11px/1.1 sans-serif; text-align:center; letter-spacing:.5px; touch-action:none; backdrop-filter: blur(2px); }
@@ -140,6 +154,7 @@ h2 { margin:0 0 6px; font: 900 clamp(30px,7vw,60px)/1 Impact, 'Arial Black', san
   <h1>TEATRO DOS MORTOS</h1>
   <div class="sub">Sobreviva ao teatro abandonado</div>
   <button class="bigbtn" id="play">JOGAR</button>
+  <button class="bigbtn alt" id="edit-hud-1">PERSONALIZAR HUD</button>
   <div class="opts">
     <label for="opt-q">Gráficos</label>
     <select id="opt-q"><option value="low">Baixo (celulares fracos)</option><option value="medium">Médio</option><option value="high">Alto</option></select>
@@ -155,6 +170,7 @@ h2 { margin:0 0 6px; font: 900 clamp(30px,7vw,60px)/1 Impact, 'Arial Black', san
 <div class="screen" id="scr-pause">
   <h2>PAUSADO</h2>
   <button class="bigbtn" id="resume">CONTINUAR</button>
+  <button class="bigbtn alt" id="edit-hud-2">PERSONALIZAR HUD</button>
   <button class="bigbtn alt" id="restart1">REINICIAR PARTIDA</button>
 </div>
 
@@ -172,6 +188,8 @@ h2 { margin:0 0 6px; font: 900 clamp(30px,7vw,60px)/1 Impact, 'Arial Black', san
   <button class="bigbtn" id="keep">CONTINUAR JOGANDO</button>
   <button class="bigbtn alt" id="restart3">RECOMEÇAR</button>
 </div>
+
+<div id="edit-bar"><b>PERSONALIZAR HUD</b><span>Arraste cada botão ou bloco para o canto que preferir. A posição fica salva.</span><div class="row"><button class="bigbtn" id="edit-done">CONCLUÍDO</button><button class="bigbtn alt" id="edit-reset">PADRÃO</button></div></div>
 
 <div id="rotate">Gire o celular para o modo paisagem para jogar.</div>
 <div id="fps"></div>
