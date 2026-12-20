@@ -16,7 +16,7 @@ function remapV(geo, v0, v1) {
 
 class Pool {
   constructor(max, mat, grav, fade) {
-    this.max = max; this.grav = grav; this.fade = fade; this.next = 0;
+    this.max = max; this.grav = grav; this.fade = fade; this.next = 0; this.floor = null;
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3); this.base = new Float32Array(max * 3);
     this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.ttl = new Float32Array(max);
     for (let i = 0; i < max; i++) this.pos[i * 3 + 1] = -100;
@@ -41,7 +41,8 @@ class Pool {
       if (this.life[i] <= 0) { this.pos[k + 1] = -100; continue; }
       this.vel[k + 1] -= this.grav * dt;
       this.pos[k] += this.vel[k] * dt; this.pos[k + 1] += this.vel[k + 1] * dt; this.pos[k + 2] += this.vel[k + 2] * dt;
-      if (this.pos[k + 1] < 0.03) { this.pos[k + 1] = 0.03; this.vel[k] *= 0.3; this.vel[k + 1] = 0; this.vel[k + 2] *= 0.3; }
+      const fl = (this.floor ? this.floor(this.pos[k], this.pos[k + 2]) : 0) + 0.03;
+      if (this.pos[k + 1] < fl) { this.pos[k + 1] = fl; this.vel[k] *= 0.3; this.vel[k + 1] = 0; this.vel[k + 2] *= 0.3; }
       if (this.fade) { const f = this.life[i] / this.ttl[i]; this.col[k] = this.base[k] * f; this.col[k + 1] = this.base[k + 1] * f; this.col[k + 2] = this.base[k + 2] * f; }
     }
     this.points.geometry.attributes.position.needsUpdate = true;
@@ -75,6 +76,7 @@ export class Renderer {
   attachGame(game) {
     this.disposeAll();
     this.game = game;
+    this.floorAt = (x, z) => game.map.hAt(Math.floor(x), Math.floor(z));
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x020204);
     this.scene.fog = new THREE.FogExp2(0x0a0b12, 0.040);
@@ -128,7 +130,7 @@ export class Renderer {
 
   updateLights(dt) {
     const g = this.game, p = g.player, lamps = g.map.lamps, K = this.slots.length;
-    const order = lamps.map((l, i) => ({ i, d: (l.x - p.x) ** 2 + (l.z - p.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, K).map(o => o.i);
+    const order = lamps.map((l, i) => ({ i, d: (l.x - p.x) ** 2 + (l.z - p.z) ** 2 + 0.6 * (l.y - (p.y + 1.6)) ** 2 })).sort((a, b) => a.d - b.d).slice(0, K).map(o => o.i);
     for (const s of this.slots) {
       if (s.lamp !== null && !order.includes(s.lamp)) { s.target = 0; if (s.k <= 0.02) s.lamp = null; }
     }
@@ -168,20 +170,24 @@ export class Renderer {
     const g = this.game, m = g.map, W = m.W, H = m.H;
     const kindAt = (x, z, ch) => {
       if (ch === 'T') return 'stage';
+      if (x >= 28 && x <= 31 && z >= 14 && z <= 32) return 'carpet';   // tapete da escadaria central
+      if (x >= 12 && x <= 47 && z >= 14 && z <= 32) return 'wood';     // degraus da arquibancada
       if (x >= 22 && x <= 37 && z >= 33) return 'tile';
       if (x >= 3 && x <= 22 && z >= 33) return 'wood';
       if (x >= 37 && z >= 33) return 'concrete';
       if (x >= 11 && x <= 48 && z >= 4 && z <= 33) return 'carpet';
       return 'plank';
     };
-    // piso
-    const floorTex = T.floorTexture(m, kindAt);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: floorTex }));
-    floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, H / 2); this.scene.add(floor);
-    // teto
+    this.buildFloor(kindAt);
+    // teto (e tetos mais baixos de ambientes especiais, como o camarim)
     const ct = T.ceilingTexture(); ct.repeat.set(W / 2, H / 2);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map: ct }));
     ceil.rotation.x = Math.PI / 2; ceil.position.set(W / 2, WALL_H, H / 2); this.scene.add(ceil);
+    for (const c of m.ceilings) {
+      const cw = c.x1 - c.x0, cd = c.z1 - c.z0, tx = T.ceilingTexture(); tx.repeat.set(cw / 2, cd / 2);
+      const cm = new THREE.Mesh(new THREE.PlaneGeometry(cw, cd), new THREE.MeshLambertMaterial({ map: tx }));
+      cm.rotation.x = Math.PI / 2; cm.position.set(c.x0 + cw / 2, c.y, c.z0 + cd / 2); this.scene.add(cm);
+    }
 
     const wallTex = T.wallTexture();
     const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
@@ -199,23 +205,37 @@ export class Renderer {
       else if (ch === 'q') cells.seat.push([x, z]);
       else if (ch === 'c') cells.crate.push([x, z]);
     }
-    const inst = (geo, mat, list, y) => {
+    const inst = (geo, mat, list, y, useH = false) => {
       const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
       const mt = new THREE.Matrix4();
-      list.forEach(([x, z], i) => { mt.makeTranslation(x + 0.5, y, z + 0.5); im.setMatrixAt(i, mt); });
+      list.forEach(([x, z], i) => { mt.makeTranslation(x + 0.5, y + (useH ? m.hAt(x, z) : 0), z + 0.5); im.setMatrixAt(i, mt); });
       im.count = list.length; im.instanceMatrix.needsUpdate = true; this.scene.add(im); return im;
     };
     inst(new THREE.BoxGeometry(1, WALL_H, 1), wallMat, cells.wall, WALL_H / 2);
+    // base das paredes que descem até pisos mais baixos (camarim, fosso da plateia)
+    {
+      const byDepth = new Map();
+      for (const [x, z] of cells.wall) {
+        let low = 0;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const c2 = m.at(x + dx, z + dz);
+          if (c2 === ' ' || c2 === '#' || c2 === 'w' || isDigitChar(c2)) continue;
+          low = Math.min(low, m.hAt(x + dx, z + dz));
+        }
+        if (low < -0.01) { const k = Math.round(-low * 10) / 10; if (!byDepth.has(k)) byDepth.set(k, []); byDepth.get(k).push([x, z]); }
+      }
+      for (const [depth, list] of byDepth) inst(remapV(new THREE.BoxGeometry(1, depth, 1), 0.02, 0.2), wallMat, list, -depth / 2);
+    }
     inst(remapV(new THREE.BoxGeometry(1, 0.9, 1), 0, 0.2), wallMat, cells.low, 0.45);
     inst(remapV(new THREE.BoxGeometry(1, 2.1, 1), 0.533, 1), wallMat, cells.high, 3.45);
     // balcões
     const cr = T.woodTexture('#5b3f27', 32); cr.repeat.set(1, 1);
-    inst(new THREE.BoxGeometry(1, 1.1, 1), new THREE.MeshLambertMaterial({ map: cr }), cells.crate, 0.55);
+    inst(new THREE.BoxGeometry(1, 1.1, 1), new THREE.MeshLambertMaterial({ map: cr }), cells.crate, 0.55, true);
     // poltronas
     const velvet = new THREE.MeshLambertMaterial({ map: T.curtainTexture(), color: 0xcc8888 });
-    const seatBase = inst(new THREE.BoxGeometry(0.82, 0.42, 0.72), velvet, cells.seat, 0.25);
+    const seatBase = inst(new THREE.BoxGeometry(0.82, 0.42, 0.72), velvet, cells.seat, 0.25, true);
     const seatBack = new THREE.InstancedMesh(new THREE.BoxGeometry(0.82, 0.78, 0.12), velvet, Math.max(1, cells.seat.length));
-    { const mt = new THREE.Matrix4(); cells.seat.forEach(([x, z], i) => { mt.makeTranslation(x + 0.5, 0.62, z + 0.88); seatBack.setMatrixAt(i, mt); }); seatBack.count = cells.seat.length; this.scene.add(seatBack); }
+    { const mt = new THREE.Matrix4(); cells.seat.forEach(([x, z], i) => { mt.makeTranslation(x + 0.5, 0.62 + m.hAt(x, z), z + 0.88); seatBack.setMatrixAt(i, mt); }); seatBack.count = cells.seat.length; this.scene.add(seatBack); }
 
     // cortinas do palco
     const curt = new THREE.MeshLambertMaterial({ map: T.curtainTexture(), side: THREE.DoubleSide });
@@ -235,7 +255,7 @@ export class Renderer {
     for (const w of m.windows) {
       const grp = new THREE.Group();
       const ang = Math.atan2(-w.t.z, w.t.x);
-      grp.rotation.y = ang; grp.position.set(w.cx - w.n.x * 0.36, 0, w.cz - w.n.z * 0.36);
+      grp.rotation.y = ang; grp.position.set(w.cx - w.n.x * 0.36, w.fh, w.cz - w.n.z * 0.36);
       const wd = w.width;
       // moldura
       const fr = (sx, sy, sz, x, y) => { const f = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), frameMat); f.position.set(x, y, 0); grp.add(f); };
@@ -249,7 +269,7 @@ export class Renderer {
       this.scene.add(grp);
       // céu noturno atrás da janela
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(wd + 1.5, 3.2), moon);
-      glow.position.set(w.cx + w.n.x * 0.9, 1.65, w.cz + w.n.z * 0.9); glow.rotation.y = Math.atan2(-w.n.x, -w.n.z); this.scene.add(glow);
+      glow.position.set(w.cx + w.n.x * 0.9, 1.65 + w.fh, w.cz + w.n.z * 0.9); glow.rotation.y = Math.atan2(-w.n.x, -w.n.z); this.scene.add(glow);
       this.winViews.push({ w, planks, shown: 6 });
     }
 
@@ -260,8 +280,9 @@ export class Renderer {
       const sx = d.rect.x1 - d.rect.x0, sz = d.rect.z1 - d.rect.z0;
       const dm = doorTex.clone(); dm.needsUpdate = true; dm.repeat.set(d.vertical ? sz / 2 : sx / 2, 1);
       const mat = new THREE.MeshLambertMaterial({ map: dm });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, WALL_H, sz), mat);
-      const grp = new THREE.Group(); grp.position.set(d.cx, WALL_H / 2, d.cz); grp.add(mesh);
+      const hgt = WALL_H - d.base, cy = d.base + hgt / 2;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, hgt, sz), mat);
+      const grp = new THREE.Group(); grp.position.set(d.cx, cy, d.cz); grp.add(mesh);
       // placas de preço nas duas faces
       const lab = new THREE.MeshBasicMaterial({
         map: T.labelTexture([{ text: d.name, size: 26, color: '#e8dcc0' }, { text: 'ABRIR  ' + d.price, size: 44, color: '#ffcc33', shadow: '#000' }], { w: 320, h: 140, bg: 'rgba(10,8,6,0.85)', border: '#a98a4a' }),
@@ -270,11 +291,53 @@ export class Renderer {
       const mk = (off, rot) => {
         const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.75), lab); pl.position.set(...off); pl.rotation.y = rot; grp.add(pl);
       };
-      if (d.vertical) { mk([sx / 2 + 0.02, -0.6, 0], Math.PI / 2); mk([-sx / 2 - 0.02, -0.6, 0], -Math.PI / 2); }
-      else { mk([0, -0.6, sz / 2 + 0.02], 0); mk([0, -0.6, -sz / 2 - 0.02], Math.PI); }
+      const py = 1.65 - hgt / 2;
+      if (d.vertical) { mk([sx / 2 + 0.02, py, 0], Math.PI / 2); mk([-sx / 2 - 0.02, py, 0], -Math.PI / 2); }
+      else { mk([0, py, sz / 2 + 0.02], 0); mk([0, py, -sz / 2 - 0.02], Math.PI); }
       this.scene.add(grp);
-      this.doorViews[d.letter] = { grp, open: false, t: 0, d };
+      this.doorViews[d.letter] = { grp, open: false, t: 0, d, cy, hgt };
     }
+  }
+
+  // Piso em relevo: um quadrado por célula na altura dela + "espelhos" nos degraus
+  buildFloor(kindAt) {
+    const m = this.game.map, W = m.W, H = m.H;
+    const wallish = (ch) => ch === ' ' || ch === '#' || ch === 'w' || isDigitChar(ch);
+    const tp = [], tu = [], rp = [], ru = [];
+    const quad = (P, U, hint, pos, uv) => {
+      const ax = P[1][0] - P[0][0], ay = P[1][1] - P[0][1], az = P[1][2] - P[0][2];
+      const bx = P[2][0] - P[0][0], by = P[2][1] - P[0][1], bz = P[2][2] - P[0][2];
+      const dot = (ay * bz - az * by) * hint[0] + (az * bx - ax * bz) * hint[1] + (ax * by - ay * bx) * hint[2];
+      const o = dot >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 3, 2, 0, 2, 1];
+      for (const i of o) { pos.push(...P[i]); uv.push(...U[i]); }
+    };
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+      const ch = m.g[z][x];
+      if (wallish(ch)) continue;
+      const h = m.hAt(x, z);
+      const u0 = x / W, u1 = (x + 1) / W, v0 = 1 - z / H, v1 = 1 - (z + 1) / H;
+      quad([[x, h, z], [x + 1, h, z], [x + 1, h, z + 1], [x, h, z + 1]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0, 1, 0], tp, tu);
+      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+        const nx = x + dx, nz = z + dz;
+        if (nx >= W || nz >= H || wallish(m.g[nz][nx])) continue;
+        const hn = m.hAt(nx, nz);
+        if (Math.abs(hn - h) < 0.01) continue;
+        const lo = Math.min(h, hn), hi = Math.max(h, hn), toward = h > hn ? 1 : -1;
+        const vh = (hi - lo) / 1.2;
+        if (dx) quad([[nx, lo, z], [nx, lo, z + 1], [nx, hi, z + 1], [nx, hi, z]], [[0, 0], [1, 0], [1, vh], [0, vh]], [toward, 0, 0], rp, ru);
+        else quad([[x, lo, nz], [x + 1, lo, nz], [x + 1, hi, nz], [x, hi, nz]], [[0, 0], [1, 0], [1, vh], [0, vh]], [0, 0, toward], rp, ru);
+      }
+    }
+    const mkMesh = (pos, uv, mat) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.computeVertexNormals();
+      this.scene.add(new THREE.Mesh(geo, mat));
+    };
+    mkMesh(tp, tu, new THREE.MeshLambertMaterial({ map: T.floorTexture(m, kindAt) }));
+    const riserTex = T.woodTexture('#2b1b11', 28); riserTex.repeat.set(1, 1);
+    mkMesh(rp, ru, new THREE.MeshLambertMaterial({ map: riserTex, color: 0xb09078 }));
   }
 
   // ---------- compras, perks, caixa ----------
@@ -287,7 +350,7 @@ export class Renderer {
       else tex = T.wallbuyTexture(WEAPONS[wb.weapon]);
       const mat = new THREE.MeshBasicMaterial({ map: tex });
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      pl.position.set(wb.x + 0.5 + wb.face.x * 0.505, 1.55, wb.z + 0.5 + wb.face.z * 0.505);
+      pl.position.set(wb.x + 0.5 + wb.face.x * 0.505, 1.55 + wb.fh, wb.z + 0.5 + wb.face.z * 0.505);
       pl.rotation.y = Math.atan2(wb.face.x, wb.face.z); this.scene.add(pl);
     }
     // máquinas de perks
@@ -301,15 +364,15 @@ export class Renderer {
       const fi = pk.face.x === 1 ? 0 : pk.face.x === -1 ? 1 : pk.face.z === 1 ? 4 : 5;
       mats[fi] = lab;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.1, 0.92), mats);
-      mesh.position.set(pk.cx, 1.05, pk.cz); this.scene.add(mesh);
+      mesh.position.set(pk.cx, 1.05 + pk.fh, pk.cz); this.scene.add(mesh);
       const top = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.16, 0.96), new THREE.MeshBasicMaterial({ color: def.color }));
-      top.position.set(pk.cx, 2.12, pk.cz); this.scene.add(top);
+      top.position.set(pk.cx, 2.12 + pk.fh, pk.cz); this.scene.add(top);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: def.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-      sp.scale.set(3, 3, 1); sp.position.set(pk.cx + pk.face.x * 0.7, 1.6, pk.cz + pk.face.z * 0.7); this.scene.add(sp);
+      sp.scale.set(3, 3, 1); sp.position.set(pk.cx + pk.face.x * 0.7, 1.6 + pk.fh, pk.cz + pk.face.z * 0.7); this.scene.add(sp);
     }
     // caixas de munição
     for (const cr of m.crates) {
-      const grp = new THREE.Group(); grp.position.set(cr.cx - cr.face.x * 0.1, 0, cr.cz - cr.face.z * 0.1);
+      const grp = new THREE.Group(); grp.position.set(cr.cx - cr.face.x * 0.1, cr.fh, cr.cz - cr.face.z * 0.1);
       grp.rotation.y = Math.atan2(cr.face.x, cr.face.z);
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.5), new THREE.MeshLambertMaterial({ color: 0x3a4a2a }));
       body.position.y = 0.5; grp.add(body);
@@ -319,7 +382,7 @@ export class Renderer {
     }
     // caixa misteriosa (um modelo por local)
     this.boxViews = m.boxLocs.map(loc => {
-      const grp = new THREE.Group(); grp.position.set(loc.cx - loc.face.x * 0.18, 0, loc.cz - loc.face.z * 0.18);
+      const grp = new THREE.Group(); grp.position.set(loc.cx - loc.face.x * 0.18, loc.fh, loc.cz - loc.face.z * 0.18);
       grp.rotation.y = Math.atan2(loc.face.x, loc.face.z);
       const wood = new THREE.MeshLambertMaterial({ map: T.woodTexture('#3a2514', 40), color: 0xaa8866 });
       const trim = new THREE.MeshLambertMaterial({ color: 0x9c7c32 });
@@ -356,6 +419,7 @@ export class Renderer {
     const q = this.q;
     this.blood = new Pool(q.particles, new THREE.PointsMaterial({ size: 0.09, map: this.tex.glow, vertexColors: true, transparent: true, depthWrite: false }), 9, false);
     this.sparks = new Pool(q.particles, new THREE.PointsMaterial({ size: 0.1, map: this.tex.glow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 7, true);
+    this.blood.floor = this.sparks.floor = this.floorAt;
     this.scene.add(this.blood.points, this.sparks.points);
     // tracers
     this.tracers = [];
@@ -473,7 +537,7 @@ export class Renderer {
       case 'shot': {
         const def = WEAPONS[e.weapon];
         this.vmKick = 1; this.vmFlash = 0.06;
-        this.fxFlash(p.x - Math.sin(p.yaw) * 0.8, 1.6, p.z - Math.cos(p.yaw) * 0.8, e.weapon === 'raygun' ? 0x44ff77 : 0xffaa44, def.pellets > 1 ? 70 : 45, 0.07);
+        this.fxFlash(p.x - Math.sin(p.yaw) * 0.8, p.y + 1.6, p.z - Math.cos(p.yaw) * 0.8, e.weapon === 'raygun' ? 0x44ff77 : 0xffaa44, def.pellets > 1 ? 70 : 45, 0.07);
         this.shake = Math.max(this.shake, def.pellets > 1 ? 0.012 : 0.004);
         break;
       }
@@ -499,18 +563,18 @@ export class Renderer {
         break;
       }
       case 'kill':
-        for (let i = 0; i < 14; i++) this.blood.emit(e.x, 0.6 + Math.random() * 0.9, e.z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, 1.2, 0.4 + Math.random() * 0.2, 0.02, 0.02);
+        for (let i = 0; i < 14; i++) this.blood.emit(e.x, (e.y || 0) + 0.6 + Math.random() * 0.9, e.z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, 1.2, 0.4 + Math.random() * 0.2, 0.02, 0.02);
         break;
       case 'boardTear':
         for (let i = 0; i < 8; i++) this.blood.emit(e.x, 1.2 + Math.random() * 0.6, e.z, (Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3, 1.0, 0.42, 0.28, 0.14);
         break;
       case 'explosion': {
         const b = this.booms[this.boomNext]; this.boomNext = (this.boomNext + 1) % this.booms.length;
-        b.t = b.dur; b.r = e.kind === 'ray' ? e.radius * 0.7 : e.radius * 0.55; b.mesh.position.set(e.x, Math.max(0.4, e.y), e.z);
+        b.t = b.dur; b.r = e.kind === 'ray' ? e.radius * 0.7 : e.radius * 0.55; b.mesh.position.set(e.x, Math.max(this.floorAt(e.x, e.z) + 0.4, e.y), e.z);
         b.mesh.material.color.setHex(e.kind === 'ray' ? 0x44ff77 : 0xff9a33); b.mesh.visible = true;
         const c = e.kind === 'ray' ? [0.3, 1, 0.5] : [1, 0.7, 0.3];
         for (let i = 0; i < 26; i++) this.sparks.emit(e.x, e.y, e.z, (Math.random() - 0.5) * 12, Math.random() * 8, (Math.random() - 0.5) * 12, 0.7, c[0], c[1], c[2]);
-        this.fxFlash(e.x, Math.max(1, e.y + 0.5), e.z, e.kind === 'ray' ? 0x44ff77 : 0xff8833, 180, 0.35);
+        this.fxFlash(e.x, Math.max(this.floorAt(e.x, e.z) + 1, e.y + 0.5), e.z, e.kind === 'ray' ? 0x44ff77 : 0xff8833, 180, 0.35);
         const d = Math.hypot(p.x - e.x, p.z - e.z); this.shake = Math.max(this.shake, clamp(0.05 * (1 - d / 14), 0, 0.05));
         break;
       }
@@ -531,7 +595,7 @@ export class Renderer {
         styleZombie(rig, z); rig.visible = true; this.zGroup.add(rig); this.rigs.set(z.id, rig);
       }
       const sink = z.state === 'dead' && z.deadT > 2.3 ? (z.deadT - 2.3) * 0.7 : 0;
-      rig.position.set(z.x, (z.yOff || 0) - sink, z.z);
+      rig.position.set(z.x, (z.y || 0) + (z.yOff || 0) - sink, z.z);
       rig.rotation.y = z.yaw;
       poseZombie(rig, z, dt);
     }
@@ -550,7 +614,7 @@ export class Renderer {
       if (dv.d.open && !dv.open) { dv.open = true; dv.t = 0; }
       if (dv.open && dv.grp.visible) {
         dv.t += dt / 0.9; const k = Math.min(1, dv.t);
-        dv.grp.position.y = WALL_H / 2 - k * k * (WALL_H + 0.2);
+        dv.grp.position.y = dv.cy - k * k * (dv.hgt + 0.2);
         if (k >= 1) dv.grp.visible = false;
       }
     }
@@ -599,7 +663,7 @@ export class Renderer {
     for (const s of this.fogSprites) {
       const u = s.userData; u.ox += u.vx * dt; u.oz += u.vz * dt;
       if (u.ox > 14) u.ox = -14; if (u.ox < -14) u.ox = 14; if (u.oz > 14) u.oz = -14; if (u.oz < -14) u.oz = 14;
-      s.position.set(p.x + u.ox, u.y, p.z + u.oz);
+      s.position.set(p.x + u.ox, p.y + u.y, p.z + u.oz);
     }
   }
 
@@ -619,10 +683,10 @@ export class Renderer {
     this.shake = Math.max(0, this.shake - dt * 0.12);
     const sh = this.shake;
     const bobY = p.moving ? Math.sin(this.vmBob * 1.0) * 0.015 * (p.sprinting ? 1.6 : 1) : 0;
-    cam.position.set(p.x + (Math.random() - 0.5) * sh, PLAYER.eyeHeight + bobY + (Math.random() - 0.5) * sh, p.z + (Math.random() - 0.5) * sh);
+    cam.position.set(p.x + (Math.random() - 0.5) * sh, p.y + PLAYER.eyeHeight + bobY + (Math.random() - 0.5) * sh, p.z + (Math.random() - 0.5) * sh);
     cam.rotation.y = p.yaw; cam.rotation.x = p.pitch;
     cam.rotation.z = g.state === 'dead' ? 0.25 : Math.sin(this.vmBob * 0.5) * 0.004 * (p.moving ? 1 : 0);
-    if (g.state === 'dead') cam.position.y = Math.max(0.35, cam.position.y - 1.2 * Math.min(1, (g.time - (this.deadAt ??= g.time)) * 0.7));
+    if (g.state === 'dead') cam.position.y = Math.max(p.y + 0.35, cam.position.y - 1.2 * Math.min(1, (g.time - (this.deadAt ??= g.time)) * 0.7));
     else this.deadAt = undefined;
     const ads = p.ads; cam.fov = 74 - ads * 14 + (p.sprinting ? 4 : 0); cam.updateProjectionMatrix();
 

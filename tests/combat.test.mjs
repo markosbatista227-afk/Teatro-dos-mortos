@@ -37,11 +37,11 @@ const yaw1 = await T(() => window.__tdm.game.player.yaw);
 ok(yaw1 < yaw0 - 0.3, `arrastar para a direita gira a câmera para a direita (yaw ${yaw0.toFixed(2)} -> ${yaw1.toFixed(2)})`);
 
 // 3) aguarda zumbis entrarem e coloca alguns perto
-await T(() => { const g = window.__tdm.game; for (const d of Object.values(g.map.doors)) g.openDoor(d); const p = g.player; p.x = 30.5; p.z = 27.5; p.yaw = 0; p.pitch = 0; p.points = 6000; });
+await T(() => { const g = window.__tdm.game; for (const d of Object.values(g.map.doors)) g.openDoor(d); const p = g.player; p.x = 30.5; p.z = 27.5; p.y = g.map.hAt(30, 27); p.yaw = 0; p.pitch = 0; p.points = 6000; p.hp = p.maxHp = 9999; });
 await page.waitForFunction(() => window.__tdm.game.zombies.filter(z => z.state === 'hunt').length >= 1, null, { timeout: 40000 });
 await T(() => { const g = window.__tdm.game; let i = 0; for (const z of g.zombies) { if (z.state !== 'hunt') continue; z.x = 30.5 + (i - 1) * 1.6; z.z = 23.5 - i * 0.8; z.attackCool = 3; i++; } });
 await page.waitForTimeout(150);
-await T(() => { const g = window.__tdm.game, p = g.player, z = g.zombies.find(z => z.state === 'hunt'); if (z) { const dx = z.x - p.x, dz = z.z - p.z; p.yaw = Math.atan2(-dx, -dz); p.pitch = Math.atan2(1.2 - 1.62, Math.hypot(dx, dz)); } });
+await T(() => { const g = window.__tdm.game, p = g.player, z = g.zombies.find(z => z.state === 'hunt'); if (z) { const dx = z.x - p.x, dz = z.z - p.z; p.yaw = Math.atan2(-dx, -dz); p.pitch = Math.atan2(z.y + 1.2 - (p.y + 1.62), Math.hypot(dx, dz)); } });
 await page.screenshot({ path: 'shots/10_zumbis.png' });
 // 4) atira com o botão ATIRAR (toque real)
 const k0 = await T(() => ({ k: window.__tdm.game.stats.kills, mag: window.__tdm.game.curSlot().mag, pts: window.__tdm.game.player.points }));

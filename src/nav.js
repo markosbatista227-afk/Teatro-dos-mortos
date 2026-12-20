@@ -1,6 +1,7 @@
 // Campo de fluxo (BFS a partir do jogador) para os zumbis perseguirem pelo mapa.
 
 import { isSolidChar } from './map.js';
+import { STEP_UP } from './config.js';
 
 const NEIGH = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
@@ -11,6 +12,7 @@ export class Nav {
   constructor(map) {
     this.map = map;
     this.W = map.W; this.H = map.H;
+    this.h = map.h;
     this.walk = new Uint8Array(this.W * this.H);
     this.dist = new Int16Array(this.W * this.H);
     this.queue = new Int32Array(this.W * this.H);
@@ -25,6 +27,22 @@ export class Nav {
       this.walk[z * W + x] = isSolidChar(map.g[z][x]) ? 0 : 1;
     }
     this.dirty = true;
+  }
+
+  // Os dois pisos se ligam andando? (degrau pequeno o bastante)
+  linked(a, b) { return Math.abs(this.h[a] - this.h[b]) <= STEP_UP; }
+
+  // Passo entre duas células vizinhas (diagonal exige as duas ortogonais livres)
+  canStep(x, z, nx, nz) {
+    const { W } = this;
+    const i = z * W + x, ni = nz * W + nx;
+    if (!this.walk[ni] || !this.linked(i, ni)) return false;
+    if (nx !== x && nz !== z) {
+      const a = z * W + nx, b = nz * W + x;
+      if (!this.walk[a] || !this.walk[b]) return false;
+      if (!this.linked(i, a) || !this.linked(a, ni) || !this.linked(i, b) || !this.linked(b, ni)) return false;
+    }
+    return true;
   }
 
   isWalk(x, z) {
@@ -64,10 +82,7 @@ export class Nav {
         const nx = x + NEIGH[k][0], nz = z + NEIGH[k][1];
         if (nx < 0 || nx >= W || nz < 0 || nz >= H) continue;
         const ni = nz * W + nx;
-        if (!walk[ni] || dist[ni] <= d) continue;
-        if (k >= 4) { // diagonal: exige as duas ortogonais livres
-          if (!walk[z * W + nx] || !walk[nz * W + x]) continue;
-        }
+        if (dist[ni] <= d || !this.canStep(x, z, nx, nz)) continue;
         dist[ni] = d; queue[tail++] = ni;
       }
     }
@@ -83,8 +98,7 @@ export class Nav {
       const nx = cx + NEIGH[k][0], nz = cz + NEIGH[k][1];
       if (nx < 0 || nx >= W || nz < 0 || nz >= H) continue;
       const ni = nz * W + nx;
-      if (!walk[ni]) continue;
-      if (k >= 4 && (!walk[cz * W + nx] || !walk[nz * W + cx])) continue;
+      if (!this.canStep(cx, cz, nx, nz)) continue;
       if (dist[ni] < best) { best = dist[ni]; bx = nx; bz = nz; }
     }
     if (bx < 0) return null;
@@ -98,11 +112,19 @@ export class Nav {
     if (len < 1e-4) return true;
     const ux = dx / len, uz = dz / len;
     const px = -uz * pad, pz = ux * pad;
+    const { W } = this;
+    let prev = this.h[Math.floor(z0) * W + Math.floor(x0)];
     for (let s = 0; s <= len; s += 0.3) {
       const x = x0 + ux * s, z = z0 + uz * s;
-      if (!this.isWalk(Math.floor(x), Math.floor(z))) return false;
-      if (!this.isWalk(Math.floor(x + px), Math.floor(z + pz))) return false;
-      if (!this.isWalk(Math.floor(x - px), Math.floor(z - pz))) return false;
+      const cx = Math.floor(x), cz = Math.floor(z);
+      if (!this.isWalk(cx, cz)) return false;
+      const hh = this.h[cz * W + cx];
+      if (Math.abs(hh - prev) > STEP_UP) return false;
+      prev = hh;
+      for (const sg of [1, -1]) {
+        const lx = Math.floor(x + px * sg), lz = Math.floor(z + pz * sg);
+        if (!this.isWalk(lx, lz) || Math.abs(this.h[lz * W + lx] - hh) > STEP_UP) return false;
+      }
     }
     return true;
   }

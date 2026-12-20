@@ -114,6 +114,7 @@ function dispatch(ev) {
     case 'boardTear': audio.boardTear(ev.x, ev.z); break;
     case 'boardRepair': audio.boardRepair(); break;
     case 'step': audio.step(ev.sprint); break;
+    case 'land': audio.step(true); audio.step(true); break;
     case 'hurt': audio.hurt(); break;
     case 'buy': audio.buy(); break;
     case 'denied': audio.denied(); break;

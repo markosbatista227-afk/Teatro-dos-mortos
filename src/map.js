@@ -51,7 +51,7 @@ export function charHeight(ch) {
     case 'u': case 'x': case 'y': case 'z': return 2.1;
     case ' ': return 0;
     default:
-      if (isDoorChar(ch)) return 3.4;
+      if (isDoorChar(ch)) return 4.5;
       if (isDigitChar(ch)) return 4.5;
       return 0;
   }
@@ -88,24 +88,23 @@ export function buildMap() {
   fill(37, 38, 37, 40, 'B');
   fill(28, 33, 31, 33, 'C');
   fill(11, 14, 11, 16, 'D');
-  fill(48, 14, 48, 16, 'E');
+  fill(48, 7, 48, 9, 'E');   // no nível do palco
   fill(5, 24, 8, 24, 'F');
   fill(51, 24, 54, 24, 'G');
 
   // Palco
   fill(12, 5, 47, 13, 'T');
 
-  // Poltronas da plateia
-  for (const z of [21, 23, 25, 27, 29]) {
-    fill(14, z, 22, z, 'q');
-    fill(27, z, 32, z, 'q');
-    fill(37, z, 45, z, 'q');
+  // Arquibancada: uma fileira de poltronas por degrau. Corredores laterais (x=27, x=32)
+  // e escadaria central (x=28..31) em direção ao palco.
+  for (let z = 17; z <= 31; z += 2) {
+    fill(14, z, 26, z, 'q');
+    fill(33, z, 45, z, 'q');
   }
 
-  // Pilares no corredor central da plateia
-  fill(17, 16, 18, 17, '#');
-  fill(29, 16, 30, 17, '#');
-  fill(41, 16, 42, 17, '#');
+  // Pilares junto ao fosso da plateia
+  fill(19, 15, 20, 16, '#');
+  fill(39, 15, 40, 16, '#');
 
   // Balcões e caixotes
   fill(26, 37, 33, 37, 'c');            // bilheteria do foyer
@@ -114,11 +113,13 @@ export function buildMap() {
   fill(50, 41, 51, 42, 'c');
   fill(14, 6, 15, 6, 'c');              // caixotes do palco
   fill(44, 6, 45, 6, 'c');
-  fill(30, 9, 31, 9, 'c');
+  fill(33, 9, 34, 9, 'c');
 
-  // Divisórias dos camarins (bastidores)
-  fill(3, 11, 7, 11, '#');
-  fill(6, 19, 10, 19, '#');
+  // Divisórias dos camarins (bastidores). O camarim esquerdo (z 12..18) fica rebaixado
+  // e só se entra por ele pela porta D, descendo a escadinha.
+  fill(3, 11, 10, 11, '#');
+  fill(3, 19, 10, 19, '#');
+  fill(11, 6, 11, 8, '.');              // lado esquerdo do palco abre para os bastidores
   fill(50, 11, 54, 11, '#');
   fill(49, 19, 53, 19, '#');
 
@@ -133,7 +134,7 @@ export function buildMap() {
     // teatro (atrás do palco)
     [20, 4], [21, 4], [22, 4], [37, 4], [38, 4], [39, 4],
     // bastidores esquerdo
-    [2, 8], [2, 9], [2, 18], [2, 19], [5, 4], [6, 4],
+    [2, 8], [2, 9], [2, 22], [2, 23], [5, 4], [6, 4],
     // bastidores direito
     [57, 8], [57, 9], [57, 18], [57, 19], [51, 4], [52, 4],
     // corredores
@@ -205,6 +206,23 @@ function finalizeMap(g, W, H) {
   }
   const zoneAt = (x, z) => (x < 0 || x >= W || z < 0 || z >= H) ? -1 : zoneId[z * W + x];
 
+  // Relevo: altura do piso de cada célula (m). Paredes e exterior ficam em 0.
+  const rawH = (x, z) => {
+    if (x >= 3 && x <= 11 && z >= 12 && z <= 18) {            // camarim esquerdo (escadinha de 4 degraus)
+      if (x === 11) return -1.6;
+      return Math.max(-2.8, -1.9 - (10 - x) * 0.3);
+    }
+    if (x >= 28 && x <= 31 && z >= 10 && z <= 13) return -0.45 * (z - 10);   // escada do palco
+    if (x >= 12 && x <= 47 && z >= 14 && z <= 32) return -0.2 * Math.floor((32 - z) / 2); // arquibancada
+    return 0;
+  };
+  const h = new Float32Array(W * H);
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    const ch = g[z][x];
+    h[z * W + x] = (ch === ' ' || ch === '#' || ch === 'w' || isDigitChar(ch)) ? 0 : rawH(x, z) || 0;
+  }
+  const hAt = (x, z) => (x < 0 || x >= W || z < 0 || z >= H) ? 0 : h[z * W + x];
+
   // Portas
   const doors = {};
   for (let z = 0; z < H; z++) {
@@ -227,6 +245,7 @@ function finalizeMap(g, W, H) {
     d.rect = { x0: Math.min(...xs), x1: Math.max(...xs) + 1, z0: Math.min(...zs), z1: Math.max(...zs) + 1 };
     d.cx = (d.rect.x0 + d.rect.x1) / 2; d.cz = (d.rect.z0 + d.rect.z1) / 2;
     d.vertical = (d.rect.z1 - d.rect.z0) > (d.rect.x1 - d.rect.x0);
+    d.base = hAt(d.cells[0].x, d.cells[0].z);
   }
 
   // Janelas (agrupa células contíguas com a mesma normal)
@@ -264,6 +283,7 @@ function finalizeMap(g, W, H) {
     windows.push({
       id: windows.length, cells: group, n: wc.n, t: { x: -wc.n.z, z: wc.n.x },
       cx, cz, width: group.length, zone: zoneAt(inside.x, inside.z), boards: 6, attackers: 0,
+      fh: hAt(inside.x, inside.z),
     });
   }
 
@@ -288,16 +308,17 @@ function finalizeMap(g, W, H) {
       wallbuys.push({
         id: wallbuys.length, ch, x, z, face, weapon: def.weapon || null, grenades: !!def.grenades,
         px: x + 0.5 + face.x * 0.62, pz: z + 0.5 + face.z * 0.62, zone: zoneAt(x + face.x, z + face.z),
+        fh: hAt(x + face.x, z + face.z),
       });
     } else if (PERK_CHARS[ch]) {
       const face = wallFace(x, z);
-      perks.push({ perk: PERK_CHARS[ch], x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z) });
+      perks.push({ perk: PERK_CHARS[ch], x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z), fh: hAt(x, z) });
     } else if (ch === 'b') {
       const face = wallFace(x, z);
-      boxLocs.push({ x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z) });
+      boxLocs.push({ x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z), fh: hAt(x, z) });
     } else if (ch === 'k') {
       const face = wallFace(x, z);
-      crates.push({ x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z) });
+      crates.push({ x, z, face, cx: x + 0.5, cz: z + 0.5, zone: zoneAt(x + face.x, z + face.z), fh: hAt(x, z) });
     } else if (ch === 'S') {
       start = { x: x + 0.5, z: z + 0.5 };
     }
@@ -308,12 +329,13 @@ function finalizeMap(g, W, H) {
     { x: 30, y: 3.4, z: 39, color: 0xffb066, i: 1.5, d: 20 },   // foyer
     { x: 12, y: 3.2, z: 39, color: 0xffa050, i: 1.3, d: 18 },   // bar
     { x: 47, y: 3.2, z: 39, color: 0xb0c8ff, i: 1.2, d: 18 },   // projeção
-    { x: 20, y: 3.8, z: 26, color: 0xffa860, i: 1.6, d: 22 },   // plateia
-    { x: 30, y: 3.8, z: 19, color: 0xff8c50, i: 1.6, d: 22 },
-    { x: 40, y: 3.8, z: 26, color: 0xffa860, i: 1.6, d: 22 },
+    { x: 20, y: 3.0, z: 27, color: 0xffa860, i: 1.6, d: 22 },   // plateia
+    { x: 30, y: 2.0, z: 21, color: 0xff8c50, i: 1.6, d: 22 },
+    { x: 40, y: 3.0, z: 27, color: 0xffa860, i: 1.6, d: 22 },
+    { x: 30, y: 0.9, z: 15.5, color: 0xff9a60, i: 1.5, d: 18 },  // pé da escadaria do palco
     { x: 18, y: 3.8, z: 9, color: 0xff6a4a, i: 1.7, d: 22 },    // palco
     { x: 41, y: 3.8, z: 9, color: 0xff6a4a, i: 1.7, d: 22 },
-    { x: 6, y: 3.0, z: 15, color: 0x9ad0a0, i: 1.3, d: 16 },    // bastidores
+    { x: 6.5, y: 0.2, z: 15, color: 0x9ad0a0, i: 1.5, d: 14 },  // camarim rebaixado
     { x: 53, y: 3.0, z: 15, color: 0xd0a070, i: 1.3, d: 16 },
     { x: 6.5, y: 3.0, z: 29, color: 0xffa050, i: 1.2, d: 14 },
     { x: 52.5, y: 3.0, z: 29, color: 0x9ab0ff, i: 1.2, d: 14 },
@@ -325,7 +347,8 @@ function finalizeMap(g, W, H) {
   const startZone = zoneAt(Math.floor(start.x), Math.floor(start.z));
 
   return {
-    g, W, H, zoneId, zoneCount, zoneAt, doors, windows, wallbuys, perks, boxLocs, crates, lamps,
+    g, W, H, h, hAt, zoneId, zoneCount, zoneAt, doors, windows, wallbuys, perks, boxLocs, crates, lamps,
+    ceilings: [{ x0: 3, z0: 12, x1: 11, z1: 19, y: 1.0 }],
     start, startZone, isZoneCell, at,
   };
 }

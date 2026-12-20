@@ -11,6 +11,9 @@ export const PLAYER = {
   regenRate: 38,
 };
 
+// Maior degrau (m) que jogador e zumbis conseguem subir andando.
+export const STEP_UP = 0.46;
+
 export const VICTORY_ROUND = 15;
 
 // cls: define o modelo na mão, a plaqueta na parede e o som.

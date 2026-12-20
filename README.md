@@ -19,11 +19,11 @@ O projeto Android (Capacitor) já está em `android/`, configurado para tela che
 ```bash
 npm install
 npm run build          # gera dist/ e www/
-npx cap sync android   # copia www/ para o projeto Android
+npx cap copy android   # copia www/ para o projeto Android
 npx cap open android   # abre o Android Studio: Build > Build APK(s)
 ```
 
-Por linha de comando (precisa do Android SDK e JDK 17+): `cd android && ./gradlew assembleDebug`
+Por linha de comando (precisa do Android SDK e JDK 21): `cd android && ./gradlew assembleDebug`
 e o APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Controles

@@ -1,10 +1,10 @@
 // Simulação do jogo (sem gráficos). Toda a lógica de jogo vive aqui para poder ser testada em Node.
 
 import {
-  PLAYER, WEAPONS, BOX_POOL, PERKS, BOX_COST, GRENADE_PRICE, MAX_GRENADES, SCORE,
+  PLAYER, STEP_UP, WEAPONS, BOX_POOL, PERKS, BOX_COST, GRENADE_PRICE, MAX_GRENADES, SCORE,
   VICTORY_ROUND, zombieHealth, zombieCount, QUALITY,
 } from './config.js';
-import { buildMap, isSolidChar, charHeight, isDoorChar } from './map.js';
+import { buildMap, isSolidChar, charHeight, isDoorChar, isDigitChar } from './map.js';
 import { Nav } from './nav.js';
 
 function mulberry32(a) {
@@ -61,7 +61,7 @@ export class Game {
     this.recomputeZones();
 
     this.player = {
-      x: m.start.x, z: m.start.z, yaw: Math.PI, pitch: 0, hp: PLAYER.maxHp, maxHp: PLAYER.maxHp,
+      x: m.start.x, z: m.start.z, y: 0, vy: 0, yaw: Math.PI, pitch: 0, hp: PLAYER.maxHp, maxHp: PLAYER.maxHp,
       points: 500, weapons: [{ id: 'm1911', mag: WEAPONS.m1911.mag, reserve: WEAPONS.m1911.reserve, nextShot: 0 }, null],
       cur: 0, grenades: 2, perks: { jug: false, speed: false, dtap: false, qr: false }, qrUsed: 0,
       reload: null, triggerHeld: false, lastHurt: -99, ads: 0, sprinting: false, moving: false,
@@ -82,12 +82,72 @@ export class Game {
   }
   solidAt(cx, cz) { return isSolidChar(this.cellChar(cx, cz)); }
 
-  resolveWalls(p, r) {
+  // ---------- relevo ----------
+  // Altura do piso (ou do topo do móvel) de uma célula
+  topOf(ch, fh) {
+    if (ch === '#' || isDoorChar(ch) || isDigitChar(ch)) return 4.5;
+    if (ch === ' ') return 0;
+    return fh + charHeight(ch);
+  }
+  // O ponto (célula, altura y) está dentro de algo sólido?
+  blocksAt(cx, cz, y) {
+    const m = this.map;
+    if (cx < 0 || cx >= m.W || cz < 0 || cz >= m.H) return y < 0;
+    const ch = m.g[cz][cx], fh = m.h[cz * m.W + cx];
+    if (ch === 'w') return y < fh + 0.9 || y > fh + 2.4;
+    return y < this.topOf(ch, fh);
+  }
+  ceilAt(x, z) {
+    for (const c of this.map.ceilings) if (x >= c.x0 && x < c.x1 && z >= c.z0 && z < c.z1) return c.y;
+    return 4.6;
+  }
+  // Piso sob um círculo (raio r) em (x,z), para quem está na altura y
+  groundAt(x, z, y, r = 0.2) {
+    const m = this.map, W = m.W;
+    let best = -Infinity;
+    const x0 = Math.floor(x - r), x1 = Math.floor(x + r), z0 = Math.floor(z - r), z1 = Math.floor(z + r);
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      if (cx < 0 || cx >= W || cz < 0 || cz >= m.H || this.solidAt(cx, cz)) continue;
+      const h = m.h[cz * W + cx];
+      if (h > y + STEP_UP + 0.01) continue;
+      if (h > best) best = h;
+    }
+    return best === -Infinity ? y : best;
+  }
+
+  // Sobe degraus rápido, desce suave e cai com gravidade
+  updateVertical(p, dt) {
+    const g = this.groundAt(p.x, p.z, p.y);
+    if (p.y < g) { p.y = Math.min(g, p.y + 14 * dt); p.vy = 0; }
+    else if (p.y > g + 1e-4) {
+      if (p.vy === 0 && p.y - g <= 0.5) p.y = Math.max(g, p.y - 8 * dt);
+      else {
+        p.vy -= 22 * dt; p.y += p.vy * dt;
+        if (p.y <= g) { if (p.vy < -5) this.emit('land'); p.y = g; p.vy = 0; }
+      }
+    } else { p.y = g; p.vy = 0; }
+  }
+
+  // Zumbis acompanham o piso (a navegação já evita desníveis grandes)
+  followGround(z, dt) {
+    const g = this.groundAt(z.x, z.z, z.y, 0.2), d = g - z.y;
+    if (Math.abs(d) > 0.7) z.y = g;
+    else z.y += clamp(d, -9 * dt, 9 * dt);
+  }
+
+  // drop: maior queda que o corpo aceita ao entrar numa célula (zumbis não pulam de degraus altos)
+  resolveWalls(p, r, drop = Infinity) {
+    const m = this.map, W = m.W, py = p.y || 0;
     for (let it = 0; it < 3; it++) {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r);
       const z0 = Math.floor(p.z - r), z1 = Math.floor(p.z + r);
       for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
-        if (!this.solidAt(cx, cz)) continue;
+        let solid = this.solidAt(cx, cz);
+        if (!solid) {
+          const h = m.h[cz * W + cx];
+          solid = h > py + STEP_UP + 0.01 || h < py - drop - 0.01;
+        }
+        if (!solid) continue;
         const nx = clamp(p.x, cx, cx + 1), nz = clamp(p.z, cz, cz + 1);
         const dx = p.x - nx, dz = p.z - nz;
         const d2 = dx * dx + dz * dz;
@@ -133,11 +193,8 @@ export class Game {
     const step = 0.12;
     for (let t = step; t <= maxT; t += step) {
       const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t;
-      if (y < 0 || y > 4.6) return t;
-      const ch = this.cellChar(Math.floor(x), Math.floor(z));
-      if (ch === '.' || ch === 'T' || ch === 'S' || ch === ' ') continue;
-      if (ch === 'w') { if (y < 0.9 || y > 2.4) return t; continue; }
-      if (y < charHeight(ch)) return t;
+      if (y > this.ceilAt(x, z)) return t;
+      if (this.blocksAt(Math.floor(x), Math.floor(z), y)) return t;
     }
     return Infinity;
   }
@@ -150,7 +207,7 @@ export class Game {
       const cxz = z.x - ox, czz = z.z - oz;
       if (cxz * cxz + czz * czz > (maxT + 2) * (maxT + 2)) continue;
       // cabeça
-      const hy = 1.62 + (z.yOff || 0);
+      const hy = z.y + 1.62 + (z.yOff || 0);
       const ocx = ox - z.x, ocy = oy - hy, ocz = oz - z.z;
       const b = ocx * dx + ocy * dy + ocz * dz;
       const c = ocx * ocx + ocy * ocy + ocz * ocz - HR * HR;
@@ -167,7 +224,7 @@ export class Game {
         if (dq >= 0) {
           const t = (-bq - Math.sqrt(dq)) / a;
           if (t > 0 && t <= maxT) {
-            const y = oy + dy * t - (z.yOff || 0);
+            const y = oy + dy * t - (z.yOff || 0) - z.y;
             if (y >= 0 && y <= 1.85) tBody = t;
           }
         }
@@ -183,8 +240,9 @@ export class Game {
   // O alvo no centro da mira (usado pelo disparo automático em celulares)
   aimTarget(assist = true) {
     const p = this.player, f = this.forward();
-    const tw = this.rayWall(p.x, PLAYER.eyeHeight, p.z, f.x, f.y, f.z, 60);
-    const hit = this.rayZombies(p.x, PLAYER.eyeHeight, p.z, f.x, f.y, f.z, Math.min(tw, 60), assist);
+    const ey = p.y + PLAYER.eyeHeight;
+    const tw = this.rayWall(p.x, ey, p.z, f.x, f.y, f.z, 60);
+    const hit = this.rayZombies(p.x, ey, p.z, f.x, f.y, f.z, Math.min(tw, 60), assist);
     return !!hit;
   }
 
@@ -210,7 +268,7 @@ export class Game {
     w.mag--;
     w.nextShot = this.time + def.interval * (p.perks.dtap ? 0.66 : 1);
     this.stats.shots++;
-    const ox = p.x, oy = PLAYER.eyeHeight, oz = p.z;
+    const ox = p.x, oy = p.y + PLAYER.eyeHeight, oz = p.z;
     const f = this.forward();
     const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
     const ux = -rz * f.y, uy = rz * f.x - rx * f.z, uz = rx * f.y;
@@ -275,7 +333,7 @@ export class Game {
     if (z.state === 'dead') return false;
     z.hp -= dmg;
     z.hitFlash = 0.1;
-    this.emit('zhit', { id: z.id, x: at ? at.x : z.x, y: at ? at.y : 1.2, z: at ? at.z : z.z, head, kind });
+    this.emit('zhit', { id: z.id, x: at ? at.x : z.x, y: at ? at.y : z.y + 1.2, z: at ? at.z : z.z, head, kind });
     if (z.hp <= 0) {
       this.killZombie(z, kind, head);
       return true;
@@ -295,7 +353,7 @@ export class Game {
     else if (kind === 'explosive') pts = SCORE.explosive;
     else if (head) { pts = SCORE.head; this.stats.headshots++; }
     this.addPoints(pts);
-    this.emit('kill', { id: z.id, x: z.x, z: z.z, head, kind, pts });
+    this.emit('kill', { id: z.id, x: z.x, y: z.y, z: z.z, head, kind, pts });
   }
 
   // ---------- jogador ----------
@@ -311,7 +369,7 @@ export class Game {
         for (const z of this.zombies) {
           if (z.state === 'dead') continue;
           const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz) || 1;
-          if (d < 6) { z.x += dx / d * 3; z.z += dz / d * 3; this.resolveWalls(z, 0.3); z.stagger = 1.2; }
+          if (d < 6) { z.x += dx / d * 3; z.z += dz / d * 3; this.resolveWalls(z, 0.3, STEP_UP); z.stagger = 1.2; }
         }
         this.emit('revive');
       } else {
@@ -348,6 +406,7 @@ export class Game {
       p.x += vx * dt / steps; p.z += vz * dt / steps;
       this.resolveWalls(p, PLAYER.radius);
       this.pushOutOfZombies(p);
+      this.updateVertical(p, dt / steps);
     }
     const moved = Math.hypot(vx, vz) * dt;
     p.stepDist += moved;
@@ -363,7 +422,7 @@ export class Game {
 
   pushOutOfZombies(p) {
     for (const z of this.zombies) {
-      if (z.state === 'dead' || z.state === 'toWin' || z.state === 'tear') continue;
+      if (z.state === 'dead' || z.state === 'toWin' || z.state === 'tear' || Math.abs(z.y - p.y) > 1.0) continue;
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz), min = PLAYER.radius + 0.3;
       if (d < min && d > 1e-4) { p.x += dx / d * (min - d); p.z += dz / d * (min - d); this.resolveWalls(p, PLAYER.radius); }
     }
@@ -414,13 +473,13 @@ export class Game {
     for (const z of this.zombies) {
       if (z.state === 'dead') continue;
       const dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
-      if (d > bd) continue;
+      if (d > bd || Math.abs(z.y - p.y) > 1.2) continue;
       if ((dx * fx + dz * fz) / (d || 1) < 0.45) continue;
       best = z; bd = d;
     }
     this.emit('melee', { hit: !!best });
     if (best) {
-      const killed = this.damageZombie(best, 150, 'melee', false, { x: best.x, y: 1.2, z: best.z });
+      const killed = this.damageZombie(best, 150, 'melee', false, { x: best.x, y: best.y + 1.2, z: best.z });
       if (!killed) { this.addPoints(SCORE.hit); best.stagger = 0.5; }
       this.emit('hitmarker', { head: false, kill: killed });
     }
@@ -432,7 +491,7 @@ export class Game {
     p.grenades--; p.grenadeCool = 0.9;
     const f = this.forward();
     this.grenadesActive.push({
-      x: p.x + f.x * 0.5, y: PLAYER.eyeHeight - 0.15, z: p.z + f.z * 0.5,
+      x: p.x + f.x * 0.5, y: p.y + PLAYER.eyeHeight - 0.15, z: p.z + f.z * 0.5,
       vx: f.x * 13, vy: f.y * 13 + 3.2, vz: f.z * 13, t: 0,
     });
     this.emit('grenadeThrow');
@@ -443,13 +502,18 @@ export class Game {
       g.t += dt;
       g.vy -= 15 * dt;
       const nx = g.x + g.vx * dt, nz = g.z + g.vz * dt;
-      const ch = this.cellChar(Math.floor(nx), Math.floor(g.z));
-      if (ch !== '.' && ch !== 'T' && ch !== 'S' && g.y < charHeight(ch)) { g.vx *= -0.4; } else g.x = nx;
-      const ch2 = this.cellChar(Math.floor(g.x), Math.floor(nz));
-      if (ch2 !== '.' && ch2 !== 'T' && ch2 !== 'S' && g.y < charHeight(ch2)) { g.vz *= -0.4; } else g.z = nz;
+      if (this.blocksAt(Math.floor(nx), Math.floor(g.z), g.y)) { g.vx *= -0.4; } else g.x = nx;
+      if (this.blocksAt(Math.floor(g.x), Math.floor(nz), g.y)) { g.vz *= -0.4; } else g.z = nz;
       g.y += g.vy * dt;
-      if (g.y < 0.1) { g.y = 0.1; g.vy = -g.vy * 0.35; g.vx *= 0.72; g.vz *= 0.72; if (Math.abs(g.vy) < 0.6) g.vy = 0; }
-      if (g.y > 4.2) { g.y = 4.2; g.vy = -Math.abs(g.vy) * 0.3; }
+      const cx = Math.floor(g.x), cz = Math.floor(g.z), m = this.map;
+      let floor = 0;
+      if (cx >= 0 && cx < m.W && cz >= 0 && cz < m.H) {
+        const ch = m.g[cz][cx], fh = m.h[cz * m.W + cx];
+        floor = (ch === '#' || ch === 'w' || isDoorChar(ch) || isDigitChar(ch)) ? fh : this.topOf(ch, fh);
+      }
+      if (g.y < floor + 0.1) { g.y = floor + 0.1; g.vy = -g.vy * 0.35; g.vx *= 0.72; g.vz *= 0.72; if (Math.abs(g.vy) < 0.6) g.vy = 0; }
+      const ceil = this.ceilAt(g.x, g.z) - 0.4;
+      if (g.y > ceil) { g.y = ceil; g.vy = -Math.abs(g.vy) * 0.3; }
     }
     const rest = [];
     for (const g of this.grenadesActive) {
@@ -464,13 +528,13 @@ export class Game {
     for (const zb of this.zombies) {
       if (zb.state === 'dead') continue;
       const d = Math.hypot(zb.x - x, zb.z - z);
-      if (d > radius) continue;
+      if (d > radius || Math.abs(zb.y + 1 - y) > 2.6) continue;
       const dmg = maxDmg * (1 - d / radius * 0.75);
-      this.damageZombie(zb, dmg, kind === 'ray' ? 'bullet' : 'explosive', false, { x: zb.x, y: 1.2, z: zb.z });
+      this.damageZombie(zb, dmg, kind === 'ray' ? 'bullet' : 'explosive', false, { x: zb.x, y: zb.y + 1.2, z: zb.z });
     }
     if (hurtsPlayer) {
       const p = this.player, d = Math.hypot(p.x - x, p.z - z);
-      if (d < radius * 0.7) this.hurt(Math.round(70 * (1 - d / (radius * 0.7))) + 10, x, z);
+      if (d < radius * 0.7 && Math.abs(p.y + 1 - y) < 2.6) this.hurt(Math.round(70 * (1 - d / (radius * 0.7))) + 10, x, z);
     }
   }
 
@@ -482,14 +546,12 @@ export class Game {
       let dead = pr.life <= 0;
       for (let s = 0; s < steps && !dead; s++) {
         pr.x += pr.vx * dt / steps; pr.y += pr.vy * dt / steps; pr.z += pr.vz * dt / steps;
-        const ch = this.cellChar(Math.floor(pr.x), Math.floor(pr.z));
-        if (pr.y < 0 || pr.y > 4.6) dead = true;
-        else if (ch === 'w' ? (pr.y < 0.9 || pr.y > 2.4) : (ch !== '.' && ch !== 'T' && ch !== 'S' && ch !== ' ' && pr.y < charHeight(ch))) dead = true;
+        if (pr.y > this.ceilAt(pr.x, pr.z) || this.blocksAt(Math.floor(pr.x), Math.floor(pr.z), pr.y)) dead = true;
         if (!dead) {
           for (const z of this.zombies) {
             if (z.state === 'dead') continue;
             const dx = z.x - pr.x, dz = z.z - pr.z;
-            if (dx * dx + dz * dz < 0.5 * 0.5 && pr.y > 0 && pr.y < 1.9) { dead = true; break; }
+            if (dx * dx + dz * dz < 0.5 * 0.5 && pr.y > z.y && pr.y < z.y + 1.9) { dead = true; break; }
           }
         }
       }
@@ -517,11 +579,11 @@ export class Game {
       const r = door.rect;
       const dx = Math.max(r.x0 - p.x, 0, p.x - r.x1), dz = Math.max(r.z0 - p.z, 0, p.z - r.z1);
       const d = Math.hypot(dx, dz);
-      if (d < 1.7) cand(d, { type: 'door', door, cost: door.price, text: `Abrir porta: ${door.name}`, hold: false });
+      if (d < 1.7 && Math.abs(p.y - door.base) < 1.3) cand(d, { type: 'door', door, cost: door.price, text: `Abrir porta: ${door.name}`, hold: false });
     }
     for (const wb of m.wallbuys) {
       const d = Math.hypot(p.x - wb.px, p.z - wb.pz);
-      if (d > 1.7 || !this.sideOk(p.x, p.z, wb.x + 0.5, wb.z + 0.5, wb.face)) continue;
+      if (d > 1.7 || Math.abs(p.y - wb.fh) > 1.3 || !this.sideOk(p.x, p.z, wb.x + 0.5, wb.z + 0.5, wb.face)) continue;
       if (wb.grenades) {
         const full = p.grenades >= MAX_GRENADES;
         cand(d, { type: 'grenades', cost: GRENADE_PRICE, text: full ? 'Granadas cheias' : 'Comprar granada', disabled: full });
@@ -538,14 +600,14 @@ export class Game {
     }
     for (const pk of m.perks) {
       const d = Math.hypot(p.x - pk.cx, p.z - pk.cz);
-      if (d > 1.9 || !this.sideOk(p.x, p.z, pk.cx, pk.cz, pk.face)) continue;
+      if (d > 1.9 || Math.abs(p.y - pk.fh) > 1.3 || !this.sideOk(p.x, p.z, pk.cx, pk.cz, pk.face)) continue;
       const def = PERKS[pk.perk];
       if (p.perks[pk.perk]) cand(d, { type: 'perk', perk: pk.perk, cost: 0, text: `${def.name} ativo`, disabled: true, noCost: true });
       else cand(d, { type: 'perk', perk: pk.perk, cost: def.cost, text: `Comprar ${def.name}` });
     }
     for (const cr of m.crates) {
       const d = Math.hypot(p.x - cr.cx, p.z - cr.cz);
-      if (d > 1.9 || !this.sideOk(p.x, p.z, cr.cx, cr.cz, cr.face)) continue;
+      if (d > 1.9 || Math.abs(p.y - cr.fh) > 1.3 || !this.sideOk(p.x, p.z, cr.cx, cr.cz, cr.face)) continue;
       const def = this.curDef(), w = this.curSlot();
       const full = w.reserve >= def.reserve && w.mag >= def.mag;
       cand(d, { type: 'crate', cost: def.ammoPrice, text: full ? `${def.name}: munição cheia` : `Caixa de munição: ${def.name}`, disabled: full });
@@ -553,7 +615,7 @@ export class Game {
     const loc = m.boxLocs[this.box.loc];
     {
       const d = Math.hypot(p.x - loc.cx, p.z - loc.cz);
-      if (d < 2.1 && this.sideOk(p.x, p.z, loc.cx, loc.cz, loc.face)) {
+      if (d < 2.1 && Math.abs(p.y - loc.fh) < 1.3 && this.sideOk(p.x, p.z, loc.cx, loc.cz, loc.face)) {
         if (this.box.state === 'closed' && this.zoneActive[loc.zone]) cand(d, { type: 'box', cost: BOX_COST, text: 'Baú Sinistro' });
         else if (this.box.state === 'ready') cand(d, { type: 'boxTake', cost: 0, noCost: true, text: `Pegar ${WEAPONS[this.box.weapon].name}` });
       }
@@ -562,7 +624,7 @@ export class Game {
       if (win.boards >= 6 || win.attackers > 0) continue;
       const ix = win.cx - win.n.x * 1.0, iz = win.cz - win.n.z * 1.0;
       const d = Math.hypot(p.x - ix, p.z - iz);
-      if (d < 1.4 + win.width * 0.4 && this.sideOk(p.x, p.z, win.cx, win.cz, { x: -win.n.x, z: -win.n.z })) {
+      if (d < 1.4 + win.width * 0.4 && Math.abs(p.y - win.fh) < 1.3 && this.sideOk(p.x, p.z, win.cx, win.cz, { x: -win.n.x, z: -win.n.z })) {
         cand(d - 0.5, { type: 'repair', win, cost: 0, noCost: true, text: 'Segure para reparar a barricada', hold: true });
       }
     }
@@ -746,7 +808,7 @@ export class Game {
     const tx = win.cx + win.n.x * 1.05 + win.t.x * off, tz = win.cz + win.n.z * 1.05 + win.t.z * off;
     const hp = zombieHealth(r);
     const z = {
-      id: this.nextZid++, x: tx + win.n.x * 3.2, z: tz + win.n.z * 3.2, yaw: Math.atan2(-win.n.x, -win.n.z),
+      id: this.nextZid++, x: tx + win.n.x * 3.2, z: tz + win.n.z * 3.2, y: win.fh, yaw: Math.atan2(-win.n.x, -win.n.z),
       hp, maxHp: hp, speed: base * (0.9 + this.rand() * 0.2), type, state: 'toWin', win, off,
       tear: { x: tx, z: tz }, tearTimer: 0.5, attackCool: 0.5, attackT: -1, stagger: 0, hitFlash: 0,
       anim: this.rand() * 10, climbT: 0, deadT: 0, yOff: 0, groanT: 2 + this.rand() * 5, swing: 0,
@@ -794,7 +856,7 @@ export class Game {
       z.groanT -= dt;
       if (z.groanT <= 0 && this.state === 'playing') {
         z.groanT = 3 + this.rand() * 6;
-        this.emit('groan', { x: z.x, z: z.z, zt: z.type });
+        this.emit('groan', { x: z.x, y: z.y, z: z.z, zt: z.type });
       }
 
       switch (z.state) {
@@ -844,7 +906,7 @@ export class Game {
         a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push;
       }
     }
-    for (const z of act) this.resolveWalls(z, 0.28);
+    for (const z of act) { this.resolveWalls(z, 0.28, STEP_UP); this.followGround(z, dt); }
     // remove cadáveres antigos
     this.zombies = this.zombies.filter(z => z.state !== 'dead' || z.deadT < 3.2);
   }
@@ -857,12 +919,12 @@ export class Game {
       z.attackT += dt;
       if (z.attackT >= 0.42) {
         z.attackT = -1; z.attackCool = 1.05;
-        if (dist < 1.55) { this.hurt(50, z.x, z.z); this.emit('zattack', { x: z.x, z: z.z }); }
+        if (dist < 1.55 && Math.abs(p.y - z.y) < 1.1) { this.hurt(50, z.x, z.z); this.emit('zattack', { x: z.x, z: z.z }); }
       }
       z.yaw = Math.atan2(dx, dz);
       return;
     }
-    if (dist < 1.1 && z.attackCool <= 0 && this.state === 'playing') { z.attackT = 0; return; }
+    if (dist < 1.1 && Math.abs(p.y - z.y) < 1.1 && z.attackCool <= 0 && this.state === 'playing') { z.attackT = 0; return; }
 
     let tx, tz;
     if (dist < 7 && this.nav.lineClear(z.x, z.z, p.x, p.z, 0.3)) { tx = p.x; tz = p.z; }

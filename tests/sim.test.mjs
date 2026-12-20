@@ -8,11 +8,11 @@ const section = (s) => console.log('\n== ' + s);
 const DT = 1 / 60;
 
 function step(g, inp, n = 1) { for (let i = 0; i < n; i++) g.update(DT, inp); }
-function aimAt(g, tx, tz, ty = 1.4) {
+function aimAt(g, tx, tz, ty = 1.4) { // ty = altura absoluta do alvo
   const p = g.player;
   const dx = tx - p.x, dz = tz - p.z;
   p.yaw = Math.atan2(-dx, -dz);
-  p.pitch = Math.atan2(ty - 1.62, Math.hypot(dx, dz));
+  p.pitch = Math.atan2(ty - (p.y + 1.62), Math.hypot(dx, dz));
 }
 
 section('Mapa');
@@ -45,6 +45,101 @@ section('Mapa');
   for (const w of m.windows) if (!reach(Math.floor(w.cx - w.n.x * 1.5), Math.floor(w.cz - w.n.z * 1.5))) unreachable.push('janela ' + w.id);
   for (const b of m.boxLocs) if (!reach(b.x + b.face.x, b.z + b.face.z)) unreachable.push('caixa ' + b.x + ',' + b.z);
   ok(unreachable.length === 0, 'tudo alcançável com portas abertas' + (unreachable.length ? ': ' + unreachable.join(' | ') : ''));
+}
+
+section('Relevo: arquibancada, escadaria central e camarim');
+{
+  const walk = (g, yaw, secs, mz = 1, mx = 0) => {
+    const inp = makeInput(); g.player.yaw = yaw; inp.moveZ = mz; inp.moveX = mx;
+    for (let i = 0; i < secs * 60; i++) { inp.lookX = 0; g.update(DT, inp); }
+  };
+  const open = (g) => { for (const d of Object.values(g.map.doors)) g.openDoor(d); };
+  // 1) subir a escadaria central da plateia até o palco
+  {
+    const g = new Game({ seed: 3 }); open(g); const p = g.player;
+    p.x = 29.5; p.z = 31.5; p.y = 0;
+    walk(g, 0, 1.5);  // norte (~5 m)
+    ok(p.y < -0.5 && p.z < 27, `descendo a arquibancada pelo centro: y=${p.y.toFixed(2)} z=${p.z.toFixed(1)}`);
+    walk(g, 0, 3);
+    ok(p.z < 17.5 && p.z > 14.5 && Math.abs(p.y + 1.6) < 0.25, `chega à frente da plateia, 1.6 m abaixo do palco: y=${p.y.toFixed(2)} z=${p.z.toFixed(2)}`);
+    walk(g, 0, 2);
+    ok(Math.abs(p.y) < 0.05 && p.z < 10, `sobe a escadinha do palco sem travar: y=${p.y.toFixed(2)} z=${p.z.toFixed(2)}`);
+  }
+  // 2) o degrau alto do palco bloqueia fora da escada
+  {
+    const g = new Game({ seed: 3 }); open(g); const p = g.player;
+    p.x = 22.5; p.z = 16.0; p.y = -1.6;
+    walk(g, 0, 3);
+    ok(p.z > 14.2 && p.y < -1.5, `paredão do palco bloqueia (z=${p.z.toFixed(2)} y=${p.y.toFixed(2)})`);
+  }
+  // 3) pular do palco: cai, 'land' e continua jogando
+  {
+    const g = new Game({ seed: 3 }); open(g); const p = g.player;
+    p.x = 22.5; p.z = 12.0; p.y = 0; g.drainEvents();
+    walk(g, Math.PI, 1.5); // sul
+    const ev = g.drainEvents().map(e => e.type);
+    ok(p.y < -1.5 && p.z > 14, `cai do palco para a plateia: y=${p.y.toFixed(2)} z=${p.z.toFixed(2)}`);
+    ok(ev.includes('land'), 'evento de pouso');
+    walk(g, 0, 2);
+    ok(p.z > 14.2, 'não consegue voltar subindo pelo paredão');
+  }
+  // 4) camarim esquerdo: porta D e escadinha descendo
+  {
+    const g = new Game({ seed: 3 }); const p = g.player; const m = g.map;
+    ok(m.hAt(7, 15) < -2.7 && m.hAt(11, 15) > -1.7, `camarim rebaixado (${m.hAt(7, 15).toFixed(1)}) / porta (${m.hAt(11, 15).toFixed(1)})`);
+    p.x = 12.5; p.z = 15.5; p.y = -1.6;
+    walk(g, Math.PI / 2, 2); // oeste, porta fechada
+    ok(p.x > 11.9, 'porta D fechada bloqueia');
+    p.points = 5000; g.update(DT, makeInput());
+    const pr = g.computePrompt();
+    ok(pr && pr.type === 'door' && pr.door.letter === 'D', 'prompt da porta D aparece no nível da plateia');
+    g.buy(pr);
+    walk(g, Math.PI / 2, 3);
+    ok(p.x < 8 && Math.abs(p.y + 2.8) < 0.05, `desce a escadinha até o camarim: x=${p.x.toFixed(1)} y=${p.y.toFixed(2)}`);
+    // Galil na parede do camarim
+    p.x = 3.6; p.z = 13.5; p.y = -2.8; p.points = 5000; g.update(DT, makeInput());
+    const pr2 = g.computePrompt();
+    ok(pr2 && pr2.type === 'weapon' && pr2.weapon === 'galil', 'compra do Galil no camarim');
+    p.z = 15.5; walk(g, -Math.PI / 2, 4); // leste, volta
+    ok(p.x > 11 && p.y > -1.9, `volta subindo a escada: x=${p.x.toFixed(1)} y=${p.y.toFixed(2)}`);
+  }
+  // 5) zumbi no fosso contorna pelas escadas até o jogador no palco
+  {
+    const g = new Game({ seed: 4 }); open(g); const p = g.player;
+    p.x = 22.5; p.z = 11.5; p.y = 0; p.hp = 9999; p.maxHp = 9999; g.nav.update(p.x, p.z);
+    g.spawnZombie();
+    const z = g.zombies[0]; z.win.attackers = 0;
+    Object.assign(z, { state: 'hunt', x: 22.5, z: 15.5, y: -1.8, speed: 4, hp: 1e9 });
+    let minD = 99, maxZ = 0, reachedStage = false;
+    for (let i = 0; i < 60 * 14; i++) {
+      g.update(DT, makeInput());
+      const d = Math.hypot(z.x - p.x, z.z - p.z);
+      if (d < minD) minD = d;
+      if (z.z < 13 && z.y > -0.2) reachedStage = true;
+      if (i < 90) maxZ = Math.max(maxZ, z.z);
+    }
+    ok(reachedStage, `zumbi do fosso chega ao palco pela escada (y=${z.y.toFixed(2)})`);
+    ok(p.hp < 9999, 'e consegue atacar o jogador lá em cima');
+  }
+  // 6) no fosso, mesmo colado ao palco, o zumbi não alcança quem está em cima
+  {
+    const g = new Game({ seed: 4 }); open(g); const p = g.player;
+    p.x = 22.5; p.z = 12.5; p.y = 0; p.hp = 100;
+    g.spawnZombie();
+    const z = g.zombies[0]; z.win.attackers = 0;
+    Object.assign(z, { state: 'hunt', x: 22.5, z: 14.4, y: -1.8, speed: 0.01, attackCool: 0, hp: 1e9 });
+    for (let i = 0; i < 90; i++) { g.nav.update(p.x, p.z); g.update(DT, makeInput()); z.x = 22.5; z.z = 14.4; z.y = -1.8; }
+    ok(p.hp === 100, 'zumbi 1.8 m abaixo não acerta o jogador (desnível)');
+  }
+  // 7) tiro: bala não atravessa o piso nem o paredão
+  {
+    const g = new Game({ seed: 5 }); open(g); const p = g.player;
+    p.x = 22.5; p.z = 16.5; p.y = -1.6; // no fosso, olhando para o palco, mira bem baixa
+    const t = g.rayWall(p.x, p.y + 1.62, p.z, 0, -0.9, -0.44, 50);
+    ok(t < 10, 'tiro para baixo bate no piso do fosso');
+    const t2 = g.rayWall(p.x, p.y + 1.62, p.z, 0, 0.1, -1, 50);
+    ok(t2 === Infinity || t2 > 10, 'tiro reto para o palco passa por cima do paredão');
+  }
 }
 
 section('Progressão de dificuldade');
