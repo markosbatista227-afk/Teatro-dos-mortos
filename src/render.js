@@ -502,7 +502,7 @@ export class Renderer {
     this.vmFlash = Math.max(0, this.vmFlash - dt);
     this.vmMelee = Math.max(0, this.vmMelee - dt);
     const ads = p.ads;
-    const hip = [0.17, -0.19, -0.33], aim = [0.0, -0.125, -0.27];
+    const hip = [0.15, -0.135, -0.42], aim = [0.0, -0.125, -0.27];
     let x = hip[0] + (aim[0] - hip[0]) * ads, y = hip[1] + (aim[1] - hip[1]) * ads, z = hip[2] + (aim[2] - hip[2]) * ads;
     // balanço
     const speed = p.moving ? (p.sprinting ? 1.6 : 1) : 0;
