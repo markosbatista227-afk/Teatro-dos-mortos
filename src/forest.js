@@ -85,7 +85,9 @@ const RAW = [
 ];
 
 export const KIND = { OPEN: 1, TUNNEL: 2, MOUNT: 3, TREE: 4 };
-const W = 80, H = 80;
+const S = 1.5;                       // escala do mapa em relação ao desenho
+const W = Math.round(80 * S), H = Math.round(80 * S);
+const sc = (v) => Math.round(v * S);
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Portas: retângulos (x0,z0,x1,z1 inclusivos); só células andáveis viram porta
@@ -118,7 +120,7 @@ export function buildForest() {
   const rawKind = (ch) => ch === 'B' ? KIND.OPEN : ch === 'G' ? KIND.TUNNEL : ch === 'M' ? KIND.MOUNT : KIND.TREE;
   const isR = new Uint8Array(W * H);
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const ch = RAW[z][x];
+    const ch = RAW[Math.min(79, Math.floor(z / S))][Math.min(79, Math.floor(x / S))];
     if (ch === 'R') { isR[idx(x, z)] = 1; continue; }
     kind[idx(x, z)] = rawKind(ch);
   }
@@ -132,6 +134,15 @@ export function buildForest() {
     }
     kind[idx(x, z)] = cnt[KIND.TUNNEL] > cnt[KIND.OPEN] ? KIND.TUNNEL : (cnt[KIND.OPEN] + cnt[KIND.TUNNEL] > 0 ? KIND.OPEN : KIND.TREE);
   }
+  { // caminhos mais largos: expande as células andáveis em 1 célula
+    const src = kind.slice();
+    for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
+      if (src[idx(x, z)] <= KIND.TUNNEL) continue;
+      let o = 0, t = 0;
+      for (const [dx, dz] of DIRS4) { const k = src[idx(x + dx, z + dz)]; if (k === KIND.OPEN) o++; else if (k === KIND.TUNNEL) t++; }
+      if (o + t > 0) kind[idx(x, z)] = t > o ? KIND.TUNNEL : KIND.OPEN;
+    }
+  }
   for (let i = 0; i < W; i++) for (const [x, z] of [[i, 0], [i, H - 1], [0, i], [W - 1, i]]) {
     if (kind[idx(x, z)] <= KIND.TUNNEL) kind[idx(x, z)] = KIND.MOUNT;
   }
@@ -139,7 +150,7 @@ export function buildForest() {
 
   // 2) altura do terreno (suave, com inclinação limitada para dar para subir andando)
   const h = new Float32Array(W * H);
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) h[idx(x, z)] = terrain(x + 0.5, z + 0.5);
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) h[idx(x, z)] = terrain((x + 0.5) / S, (z + 0.5) / S) * 1.3;
   for (let pass = 0; pass < 40; pass++) {
     let changed = false;
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) for (const [dx, dz] of [[1, 0], [0, 1]]) {
@@ -155,7 +166,8 @@ export function buildForest() {
   for (let z = 0; z < H; z++) { const row = []; for (let x = 0; x < W; x++) row.push(walk(x, z) ? '.' : '#'); g.push(row); }
 
   // portas
-  for (const [letter, [x0, z0, x1, z1]] of Object.entries(DOOR_RECTS)) {
+  for (const [letter, [a0, b0, a1, b1]] of Object.entries(DOOR_RECTS)) {
+    const x0 = sc(a0) - 1, z0 = sc(b0) - 1, x1 = sc(a1 + 1) + 0, z1 = sc(b1 + 1) + 0;
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (walk(x, z)) g[z][x] = letter;
   }
 
@@ -210,14 +222,14 @@ export function buildForest() {
     g[z][x] = ch; taken.add(x + ',' + z);
   };
   // Zona 0: sudoeste (início)
-  placeWall('1', 3, 56); placeWall('2', 16, 54); placeWall('9', 15, 60); placeStand('z', 5, 60); placeStand('b', 14, 50);
+  placeWall('1', sc(3), sc(56)); placeWall('2', sc(16), sc(54)); placeWall('9', sc(15), sc(60)); placeStand('z', sc(5), sc(60)); placeStand('b', sc(14), sc(50));
   // Zona 1: arena central, trilhas e oval
-  placeWall('3', 30, 36); placeWall('4', 48, 13); placeWall('5', 63, 36); placeStand('u', 40, 31); placeStand('b', 60, 26); placeStand('k', 52, 44); placeStand('k', 70, 12);
+  placeWall('3', sc(30), sc(36)); placeWall('4', sc(48), sc(13)); placeWall('5', sc(63), sc(36)); placeStand('u', sc(40), sc(31)); placeStand('b', sc(60), sc(26)); placeStand('k', sc(52), sc(44)); placeStand('k', sc(70), sc(12));
   // Zona 2: caverna oeste
-  placeWall('6', 10, 15); placeStand('x', 37, 8); placeStand('b', 28, 15);
+  placeWall('6', sc(10), sc(15)); placeStand('x', sc(37), sc(8)); placeStand('b', sc(28), sc(15));
   // Zona 3: túneis leste/sul
-  placeWall('7', 70, 60); placeWall('8', 73, 70); placeStand('y', 55, 72); placeStand('b', 66, 52); placeStand('k', 62, 70);
-  g[56][8] = 'S';
+  placeWall('7', sc(70), sc(60)); placeWall('8', sc(73), sc(70)); placeStand('y', sc(55), sc(72)); placeStand('b', sc(66), sc(52)); placeStand('k', sc(62), sc(70));
+  g[sc(56)][sc(8)] = 'S';
 
   // 6) finaliza (zonas, portas, compras...)
   const m = finalizeMap(g, W, H, { h, lamps: [] });
@@ -273,12 +285,12 @@ export function buildForest() {
   m.spawns = spawns;
   // lampiões ao longo das trilhas e túneis
   const lamps = [];
-  for (let z = 6; z < H - 4; z += 3) for (let x = 6; x < W - 4; x += 3) {
+  for (let z = 6; z < H - 4; z += 4) for (let x = 6; x < W - 4; x += 4) {
     if (!walk(x, z) || g[z][x] !== '.' || wallN(x, z) < 0) continue;
     if (!DIRS4.some(([dx, dz]) => g[z + dz][x + dx] === '#')) continue;       // junto a uma borda
-    if (lamps.some(l => Math.hypot(l.x - x, l.z - z) < 9.5)) continue;
+    if (lamps.some(l => Math.hypot(l.x - x, l.z - z) < 12)) continue;
     const tun = kind[idx(x, z)] === KIND.TUNNEL, gy = h[idx(x, z)];
-    lamps.push({ x: x + 0.5, y: gy + (tun ? 3.0 : 3.1), z: z + 0.5, color: tun ? 0xffa458 : 0xa9c8ff, i: tun ? 1.5 : 1.35, d: 22, pole: gy, tunnel: tun });
+    lamps.push({ x: x + 0.5, y: gy + (tun ? 3.0 : 3.1), z: z + 0.5, color: tun ? 0xffa458 : 0xa9c8ff, i: tun ? 1.5 : 1.35, d: 26, pole: gy, tunnel: tun });
   }
   for (const s of spawns) lamps.push({ x: s.x, y: m.hAtF(s.x, s.z) + 0.6, z: s.z, color: 0x7dff9a, i: 0.8, d: 11, pole: null, tunnel: false });
   m.lamps = lamps;

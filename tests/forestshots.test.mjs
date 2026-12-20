@@ -16,12 +16,12 @@ const put = (x, z, yaw, pitch, calm = true) => page.evaluate(([x, z, yaw, pitch,
   if (calm) { g.zombies = []; g.spawn.active = false; g.spawn.inter = 999; }
   Object.assign(p, { x, z, y: g.map.hAtF(x, z), vy: 0, yaw, pitch });
 }, [x, z, yaw, pitch, calm]);
-await put(8.5, 56.5, 0, 0); await shot('f1_inicio');
-await put(30.5, 36.5, -Math.PI / 2, 0.05); await shot('f2_arena_oeste');
-await put(52.5, 40.5, 0, 0.1); await shot('f3_tronco_sul');
-await put(40.5, 20.5, Math.PI, 0); await shot('f4_arena');
-await put(12.5, 15.5, 0, 0); await shot('f5_caverna');
-await put(60.5, 70.5, Math.PI / 2, 0); await shot('f6_tunel');
-await put(8.5, 60.5, Math.PI, 0.1, false); await page.evaluate(() => { window.__tdm.game.spawn.inter = 0; }); await shot('f7_spawn', 5000);
+await put(12.5, 84.5, 0, 0); await shot('f1_inicio');
+await put(45.5, 54.5, -Math.PI / 2, 0.05); await shot('f2_arena_oeste');
+await put(78.5, 60.5, 0, 0.1); await shot('f3_tronco_sul');
+await put(60.5, 30.5, Math.PI, 0); await shot('f4_arena');
+await put(18.5, 22.5, 0, 0); await shot('f5_caverna');
+await put(90.5, 105.5, Math.PI / 2, 0); await shot('f6_tunel');
+await put(12.5, 90.5, Math.PI, 0.1, false); await page.evaluate(() => { window.__tdm.game.spawn.inter = 0; }); await shot('f7_spawn', 5000);
 console.log('erros:', errors.length ? errors.join('\n') : 'nenhum');
 await browser.close();

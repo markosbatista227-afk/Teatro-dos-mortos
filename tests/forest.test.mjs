@@ -17,11 +17,11 @@ ok(rose > 0, 'zumbis saem do chão: ' + rose);
 ok(minY < -1.5, 'zumbi começa enterrado: ' + minY.toFixed(2));
 ok(hunted > 0, 'zumbis passam a caçar');
 // jogador caminha pela trilha e acompanha o relevo
-const p = g.player; p.x = 30.5; p.z = 36.5; p.y = m.hAtF(p.x, p.z);
+const p = g.player; p.x = 45.5; p.z = 55.5; p.y = m.hAtF(p.x, p.z);
 for (let i = 0; i < 300; i++) { p.x += 0.05; g.update(1 / 60, inp); }
 ok(Math.abs(p.y - m.hAtF(p.x, p.z)) < 0.2, 'segue o relevo suave');
 // túnel tem teto
-ok(g.ceilAt(10.5, 15.5) < 20 && g.ceilAt(55.5, 25.5) > 40, 'teto nos túneis, céu aberto fora');
+ok(g.ceilAt(15.5, 22.5) < 20 && g.ceilAt(80.5, 38.5) > 40, 'teto nos túneis, céu aberto fora');
 // compra de porta A abre zona
 const A = m.doors.A; g.openDoor(A);
 ok(g.zoneActive[A.zones[0]] && g.zoneActive[A.zones[1]], 'porta A ativa a zona vizinha');
