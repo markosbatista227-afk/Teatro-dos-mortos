@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { QUALITY, WEAPONS, PERKS, PLAYER } from './config.js';
 import { isDoorChar, isDigitChar } from './map.js';
 import * as T from './textures.js';
+import { buildTheatreDecor, updateDecor, BARREL_CELLS } from './decor.js';
 import { setupForestScene, buildForestWorld, updateForest } from './forestview.js';
 import { buildZombieRig, styleZombie, poseZombie, buildGun } from './models.js';
 
@@ -79,18 +80,19 @@ export class Renderer {
     this.game = game;
     this.floorAt = game.map.smooth ? ((x, z) => game.map.hAtF(x, z)) : ((x, z) => game.map.hAt(Math.floor(x), Math.floor(z)));
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x020204);
-    this.scene.fog = new THREE.FogExp2(0x0a0b12, 0.040);
+    this.scene.background = new THREE.Color(0x07080d);
+    this.scene.fog = new THREE.FogExp2(0x1a2030, 0.03);
     this.camera = new THREE.PerspectiveCamera(74, 1, 0.05, 90);
     this.camera.rotation.order = 'YXZ';
     this.time = 0; this.shake = 0; this.flash = 0;
     this.tex = {
       glow: T.glowTexture(), fog: T.fogTexture(),
     };
-    if (game.map.kind === 'forest') setupForestScene(this); else { this.camera.far = 90; this.gl.toneMappingExposure = 1.5; this.scene.add(new THREE.AmbientLight(0x56607f, 2.3)); }
+    if (game.map.kind === 'forest') setupForestScene(this); else { this.camera.far = 90; this.gl.toneMappingExposure = 1.65; this.scene.add(new THREE.AmbientLight(0x6a76a0, 3.4)); this.scene.add(new THREE.HemisphereLight(0x8fa0cc, 0x4a3a2e, 1.4)); }
     this.buildLights();
     this.buildWorld();
     this.buildProps();
+    if (game.map.kind !== 'forest') buildTheatreDecor(this);
     this.buildFx();
     this.buildViewmodel();
     this.rigs = new Map(); this.freeRigs = [];
@@ -239,6 +241,7 @@ export class Renderer {
     }
     inst(remapV(new THREE.BoxGeometry(1, 0.9, 1), 0, 0.2), wallMat, cells.low, 0.45);
     inst(remapV(new THREE.BoxGeometry(1, 2.1, 1), 0.533, 1), wallMat, cells.high, 3.45);
+    if (m.kind !== 'forest') cells.crate = cells.crate.filter(([x, z]) => !BARREL_CELLS.some(([bx, bz]) => bx === x && bz === z));
     // balcões
     const cr = T.woodTexture('#5b3f27', 32); cr.repeat.set(1, 1);
     inst(new THREE.BoxGeometry(1, 1.1, 1), new THREE.MeshLambertMaterial({ map: cr }), cells.crate, 0.55, true);
@@ -705,7 +708,7 @@ export class Renderer {
     const ads = p.ads; cam.fov = 74 - ads * 14 + (p.sprinting ? 4 : 0); cam.updateProjectionMatrix();
 
     this.updateLights(dt);
-    if (g.map.kind === 'forest') updateForest(this, dt);
+    if (g.map.kind === 'forest') updateForest(this, dt); else updateDecor(this, this.time);
     this.syncZombies(dt);
     this.syncWorld(dt);
     this.updateFx(dt);

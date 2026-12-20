@@ -28,6 +28,51 @@ function blotches(ctx, w, h, n, color, a, rmin, rmax) {
   }
 }
 
+
+// Envelhecimento: manchas de umidade, mofo, ferrugem, rachaduras e sangue seco sobre a textura base
+function weather(c, kind = 'wall', k = 1) {
+  const w = c.width, h = c.height, x = c.getContext('2d');
+  const n = (a) => Math.max(1, Math.round(a * k));
+  // escorridos de umidade (do topo para baixo)
+  for (let i = 0; i < n(kind === 'wood' ? 4 : 7); i++) {
+    const px = rnd() * w, len = h * (0.25 + rnd() * 0.6), wd = 3 + rnd() * 10;
+    const g = x.createLinearGradient(0, 0, 0, len); g.addColorStop(0, 'rgba(20,14,8,0.32)'); g.addColorStop(1, 'rgba(20,14,8,0)');
+    x.fillStyle = g; x.fillRect(px, 0, wd, len);
+  }
+  // sujeira acumulada embaixo
+  const gd = x.createLinearGradient(0, h * 0.65, 0, h); gd.addColorStop(0, 'rgba(0,0,0,0)'); gd.addColorStop(1, 'rgba(0,0,0,0.28)');
+  x.fillStyle = gd; x.fillRect(0, h * 0.65, w, h * 0.35);
+  // mofo
+  blotches(x, w, h, n(6), kind === 'wood' ? '30,48,30' : '36,52,34', 0.22, 4, 18);
+  // ferrugem (escorrida a partir de pontos)
+  const rustN = kind === 'concrete' ? 5 : kind === 'metal' ? 22 : 3;
+  for (let i = 0; i < n(rustN); i++) {
+    const px = rnd() * w, py = rnd() * h * 0.7, len = 12 + rnd() * h * 0.4;
+    const g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(140,62,18,0.5)'); g.addColorStop(1, 'rgba(110,44,12,0)');
+    x.fillStyle = g; x.fillRect(px, py, 2 + rnd() * 5, len);
+    x.fillStyle = 'rgba(150,70,20,0.45)'; x.beginPath(); x.arc(px + 1, py, 2 + rnd() * 3, 0, 7); x.fill();
+  }
+  if (kind === 'metal') blotches(x, w, h, n(14), '130,60,20', 0.4, 4, 14);
+  // rachaduras
+  for (let i = 0; i < n(kind === 'concrete' ? 8 : 4); i++) {
+    x.strokeStyle = `rgba(8,6,4,${0.4 + rnd() * 0.3})`; x.lineWidth = 1; x.beginPath();
+    let px = rnd() * w, py = rnd() * h; x.moveTo(px, py);
+    for (let t = 0; t < 6; t++) { px += (rnd() - 0.5) * 16; py += 5 + rnd() * 14; x.lineTo(px, py); if (rnd() < 0.2) { x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 18, py + rnd() * 10); x.moveTo(px, py); } }
+    x.stroke();
+  }
+  // tinta descascada
+  if (kind === 'wall') for (let i = 0; i < n(5); i++) { const px = rnd() * w, py = rnd() * h; x.fillStyle = `rgba(${150 + rnd() * 50},${135 + rnd() * 40},${110 + rnd() * 40},0.14)`; x.beginPath(); x.moveTo(px, py); for (let t = 0; t < 6; t++) x.lineTo(px + Math.cos(t) * (4 + rnd() * 9), py + Math.sin(t) * (4 + rnd() * 9)); x.fill(); }
+  // sangue seco
+  if (kind !== 'wood' && rnd() < 0.35) for (let i = 0; i < 1; i++) {
+    const px = rnd() * w, py = rnd() * h * 0.8, r = 3 + rnd() * 7;
+    x.fillStyle = `rgba(${70 + rnd() * 30},4,6,0.5)`; x.beginPath(); x.ellipse(px, py, r, r * 0.7, rnd() * 3, 0, 7); x.fill();
+    x.fillRect(px - 1, py, 1.5 + rnd(), 8 + rnd() * 22);
+    for (let t = 0; t < 5; t++) { x.beginPath(); x.arc(px + (rnd() - 0.5) * r * 4, py + (rnd() - 0.5) * r * 3, 0.7 + rnd() * 1.4, 0, 7); x.fill(); }
+  }
+  grain(x, w, h, Math.round(w * h / 22), 0.22, true);
+  return c;
+}
+
 export function wallTexture() {
   const w = 128, h = 512, c = cv(w, h), x = c.getContext('2d');
   x.fillStyle = '#5a3a32'; x.fillRect(0, 0, w, h);
@@ -60,7 +105,7 @@ export function wallTexture() {
     x.beginPath(); x.moveTo(px, py); x.lineTo(px + 10 + rnd() * 16, py + 6); x.lineTo(px + 4, py + 22 + rnd() * 16); x.closePath(); x.fill();
   }
   grain(x, w, h, 900, 0.3);
-  return mk(c);
+  return mk(weather(c, 'wall', 1));
 }
 
 export function woodTexture(base = '#4b3322', plank = 32) {
@@ -77,7 +122,7 @@ export function woodTexture(base = '#4b3322', plank = 32) {
     x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(rnd() * w, i, 1.5, plank);
   }
   grain(x, w, h, 400, 0.25);
-  return mk(c);
+  return mk(weather(c, 'wood', 1));
 }
 
 export function plankTexture() {
@@ -91,7 +136,7 @@ export function plankTexture() {
   x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(0, 0, w, 2); x.fillRect(0, h - 2, w, 2);
   x.fillStyle = '#222'; x.beginPath(); x.arc(10, 16, 2, 0, 7); x.arc(w - 10, 16, 2, 0, 7); x.fill();
   grain(x, w, h, 120, 0.35);
-  return mk(c);
+  return mk(weather(c, 'wood', 1));
 }
 
 export function carpetTexture() {
@@ -105,7 +150,7 @@ export function carpetTexture() {
   }
   grain(x, w, h, 1500, 0.22); grain(x, w, h, 500, 0.08, false);
   blotches(x, w, h, 5, '10,0,0', 0.45, 10, 30);
-  return mk(c);
+  return mk(weather(c, 'wall', 0.8));
 }
 
 export function tileTexture() {
@@ -117,7 +162,7 @@ export function tileTexture() {
   x.strokeRect(1, 1, 62, 62); x.strokeRect(65, 1, 62, 62); x.strokeRect(1, 65, 62, 62); x.strokeRect(65, 65, 62, 62);
   blotches(x, w, h, 8, '30,20,10', 0.5, 10, 40);
   grain(x, w, h, 900, 0.3);
-  return mk(c);
+  return mk(weather(c, 'concrete', 0.8));
 }
 
 export function concreteTexture() {
@@ -127,7 +172,7 @@ export function concreteTexture() {
   blotches(x, w, h, 6, '90,90,86', 0.3, 8, 30);
   x.strokeStyle = 'rgba(0,0,0,0.5)'; x.beginPath(); x.moveTo(0, 20); x.lineTo(40, 30); x.lineTo(70, 22); x.lineTo(128, 50); x.stroke();
   grain(x, w, h, 1300, 0.3);
-  return mk(c);
+  return mk(weather(c, 'concrete', 1.3));
 }
 
 export function ceilingTexture() {
@@ -138,7 +183,7 @@ export function ceilingTexture() {
   blotches(x, w, h, 12, '8,6,4', 0.55, 10, 45);
   blotches(x, w, h, 4, '70,60,40', 0.25, 10, 25);
   grain(x, w, h, 600, 0.3);
-  return mk(c);
+  return mk(weather(c, 'wall', 1.2));
 }
 
 export function doorTexture() {
@@ -160,7 +205,7 @@ export function doorTexture() {
   x.fillStyle = 'rgba(0,0,0,0.4)'; x.fillRect(-120, -9, 240, 2); x.restore();
   blotches(x, w, h, 8, '10,5,0', 0.5, 10, 40);
   grain(x, w, h, 700, 0.3);
-  return mk(c);
+  return mk(weather(c, 'wood', 1.2));
 }
 
 export function curtainTexture() {
@@ -188,18 +233,29 @@ export function clothTexture() {
 }
 
 export function faceTexture() {
-  const w = 64, h = 64, c = cv(w, h), x = c.getContext('2d');
-  x.clearRect(0, 0, w, h);
-  x.fillStyle = 'rgba(10,4,4,0.85)';
-  x.fillRect(10, 20, 17, 12); x.fillRect(37, 20, 17, 12);
-  x.fillStyle = '#ffd35a';
-  x.shadowColor = '#ff9a00'; x.shadowBlur = 8;
-  x.fillRect(15, 24, 8, 5); x.fillRect(41, 24, 8, 5);
-  x.shadowBlur = 0;
-  x.fillStyle = 'rgba(15,0,0,0.9)'; x.fillRect(20, 42, 24, 10);
-  x.fillStyle = 'rgba(210,200,170,0.9)';
-  for (let i = 0; i < 5; i++) x.fillRect(21 + i * 5, 42, 3, 3);
-  x.fillStyle = 'rgba(120,0,0,0.7)'; x.fillRect(28, 50, 4, 10);
+  const w = 128, c = cv(w, w), x = c.getContext('2d');
+  x.clearRect(0, 0, w, w);
+  // órbitas fundas
+  for (const ex of [26, 76]) {
+    const g = x.createRadialGradient(ex + 13, 50, 2, ex + 13, 50, 20); g.addColorStop(0, 'rgba(8,2,2,0.95)'); g.addColorStop(1, 'rgba(8,2,2,0)');
+    x.fillStyle = g; x.fillRect(ex - 8, 28, 42, 44);
+  }
+  // olhos leitosos com brilho âmbar
+  x.shadowColor = '#ff9a00'; x.shadowBlur = 10;
+  x.fillStyle = '#e8d890'; x.beginPath(); x.ellipse(39, 50, 8, 5, 0, 0, 7); x.ellipse(89, 50, 8, 5, 0, 0, 7); x.fill();
+  x.shadowBlur = 0; x.fillStyle = '#4a1a08'; x.beginPath(); x.arc(40, 50, 2.6, 0, 7); x.arc(88, 50, 2.6, 0, 7); x.fill();
+  x.fillStyle = 'rgba(120,0,0,0.6)'; x.fillRect(30, 55, 18, 2); x.fillRect(80, 55, 18, 2);          // olheiras de sangue
+  // nariz quebrado
+  x.fillStyle = 'rgba(20,6,6,0.6)'; x.fillRect(60, 70, 3, 6); x.fillRect(66, 70, 3, 6);
+  // boca aberta com dentes
+  x.fillStyle = 'rgba(25,2,2,0.95)'; x.beginPath(); x.moveTo(40, 92); x.quadraticCurveTo(64, 108, 88, 92); x.quadraticCurveTo(64, 120, 40, 92); x.fill();
+  x.fillStyle = 'rgba(214,204,172,0.95)';
+  for (let i = 0; i < 6; i++) x.fillRect(45 + i * 6.5, 93 + (i % 2) * 1, 4, 5 + (i % 3));
+  for (let i = 0; i < 5; i++) x.fillRect(48 + i * 7, 106 - Math.abs(i - 2) * 2, 3, 4);
+  // sangue no queixo e cicatriz
+  x.fillStyle = 'rgba(110,5,8,0.85)'; x.fillRect(58, 108, 6, 16); x.fillRect(72, 106, 3, 10);
+  x.strokeStyle = 'rgba(70,10,10,0.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(98, 34); x.lineTo(104, 74); x.stroke();
+  x.strokeStyle = 'rgba(40,10,10,0.7)'; x.lineWidth = 1; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(98 + (k % 2) * 6 - 3, 40 + k * 6); x.lineTo(106 - (k % 2) * 6, 42 + k * 6); x.stroke(); }
   return mk(c, false);
 }
 
@@ -363,5 +419,119 @@ export function barkTexture() {
   x.fillStyle = '#4a3526'; x.fillRect(0, 0, w, w);
   for (let i = 0; i < w; i += 4) { x.fillStyle = `rgba(0,0,0,${0.15 + rnd() * 0.3})`; x.fillRect(i, 0, 2, w); }
   grain(x, w, w, 200, 0.4, true);
+  return mk(c);
+}
+
+
+// ---------- Zumbis ----------
+export function zombieDetailTexture() {
+  const w = 128, c = cv(w, w), x = c.getContext('2d');
+  x.fillStyle = '#c4c0b8'; x.fillRect(0, 0, w, w);
+  blotches(x, w, w, 26, '60,52,44', 0.4, 4, 18);        // sujeira
+  blotches(x, w, w, 12, '90,70,50', 0.3, 6, 20);
+  for (let i = 0; i < 9; i++) {                           // respingos de sangue
+    const px = rnd() * w, py = rnd() * w, r = 3 + rnd() * 9;
+    x.fillStyle = `rgba(${90 + rnd() * 40},6,8,${0.45 + rnd() * 0.35})`;
+    x.beginPath(); x.ellipse(px, py, r, r * (0.5 + rnd() * 0.6), rnd() * 3, 0, 7); x.fill();
+    for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(px + (rnd() - 0.5) * r * 3, py + (rnd() - 0.5) * r * 3, 0.8 + rnd() * 1.6, 0, 7); x.fill(); }
+  }
+  for (let i = 0; i < 6; i++) {                           // escorridos
+    const px = rnd() * w; x.fillStyle = 'rgba(80,4,6,0.5)'; x.fillRect(px, rnd() * w * 0.5, 1.5 + rnd(), 10 + rnd() * 26);
+  }
+  for (let i = 0; i < 14; i++) {                          // veias esverdeadas e rasgos
+    x.strokeStyle = i < 8 ? 'rgba(60,100,80,0.35)' : 'rgba(20,10,8,0.55)'; x.lineWidth = 1; x.beginPath();
+    let px = rnd() * w, py = rnd() * w; x.moveTo(px, py);
+    for (let k = 0; k < 4; k++) { px += (rnd() - 0.5) * 22; py += (rnd() - 0.5) * 22; x.lineTo(px, py); }
+    x.stroke();
+  }
+  grain(x, w, w, 1400, 0.35, true); grain(x, w, w, 500, 0.25, false);
+  return mk(c);
+}
+
+export function shadowBlobTexture() {
+  const s = 64, c = cv(s, s), x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(0.55, 'rgba(0,0,0,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, s, s);
+  return mk(c, false);
+}
+
+// ---------- Decalques e adereços do cenário ----------
+export function decalTexture(kind) {
+  const w = 128, c = cv(w, w), x = c.getContext('2d');
+  x.clearRect(0, 0, w, w);
+  const blood = (px, py, r, a = 0.8) => {
+    x.fillStyle = `rgba(${85 + rnd() * 35},5,7,${a})`; x.beginPath();
+    for (let t = 0; t < 12; t++) { const an = t / 12 * 6.283, rr = r * (0.65 + rnd() * 0.55); x.lineTo(px + Math.cos(an) * rr, py + Math.sin(an) * rr * 0.8); }
+    x.fill();
+    for (let t = 0; t < 9; t++) { x.beginPath(); x.arc(px + (rnd() - 0.5) * r * 3.2, py + (rnd() - 0.5) * r * 2.6, 0.8 + rnd() * 2.2, 0, 7); x.fill(); }
+  };
+  if (kind === 'blood') { blood(64, 64, 26, 0.85); blood(40, 80, 12, 0.7); blood(92, 50, 9, 0.7); }
+  else if (kind === 'drip') {
+    blood(64, 30, 14, 0.85);
+    for (let i = 0; i < 6; i++) { const px = 40 + rnd() * 48; x.fillStyle = 'rgba(90,4,6,0.85)'; x.fillRect(px, 30, 2 + rnd() * 2, 20 + rnd() * 70); x.beginPath(); x.arc(px + 1.5, 52 + rnd() * 70, 2.5, 0, 7); x.fill(); }
+  }
+  else if (kind === 'hand') {
+    x.fillStyle = 'rgba(95,5,8,0.85)'; x.fillRect(46, 60, 34, 38);
+    for (let i = 0; i < 4; i++) x.fillRect(46 + i * 9, 28 + (i === 1 || i === 2 ? -6 : 4), 7, 36);
+    x.save(); x.translate(40, 78); x.rotate(-0.8); x.fillRect(0, 0, 8, 24); x.restore();
+    for (let i = 0; i < 5; i++) x.fillRect(50 + i * 7, 98, 2, 10 + rnd() * 18);
+  }
+  else if (kind === 'help') {
+    x.font = 'bold 30px Impact, Arial Black, sans-serif'; x.textAlign = 'center'; x.fillStyle = 'rgba(120,6,10,0.92)';
+    x.fillText('SOCORRO', 64, 62);
+    for (let i = 0; i < 8; i++) { const px = 16 + i * 14 + rnd() * 6; x.fillRect(px, 62, 2.2, 8 + rnd() * 40); x.beginPath(); x.arc(px + 1, 72 + rnd() * 40, 2.2, 0, 7); x.fill(); }
+  }
+  else if (kind === 'bullets') {
+    for (let i = 0; i < 9; i++) {
+      const px = 30 + rnd() * 68, py = 30 + rnd() * 68;
+      const g = x.createRadialGradient(px, py, 0, px, py, 7); g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.5, 'rgba(30,24,20,0.6)'); g.addColorStop(1, 'rgba(30,24,20,0)');
+      x.fillStyle = g; x.fillRect(px - 8, py - 8, 16, 16);
+      x.strokeStyle = 'rgba(20,14,10,0.5)'; x.lineWidth = 1; for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 22, py + (rnd() - 0.5) * 22); x.stroke(); }
+    }
+  }
+  else if (kind === 'crack') {
+    x.strokeStyle = 'rgba(8,6,4,0.8)'; x.lineWidth = 1.6; x.beginPath(); let px = 60, py = 6; x.moveTo(px, py);
+    for (let t = 0; t < 12; t++) { px += (rnd() - 0.5) * 18; py += 9 + rnd() * 6; x.lineTo(px, py); if (rnd() < 0.35) { x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 36, py + 10 + rnd() * 10); x.moveTo(px, py); } }
+    x.stroke();
+  }
+  else if (kind === 'poster') {
+    x.fillStyle = 'rgba(205,190,150,0.95)'; x.beginPath(); x.moveTo(24, 10); x.lineTo(100, 14); x.lineTo(96, 60); x.lineTo(104, 112); x.lineTo(28, 118); x.lineTo(34, 70); x.closePath(); x.fill();
+    x.fillStyle = 'rgba(70,20,16,0.9)'; x.fillRect(38, 24, 52, 14); x.fillStyle = 'rgba(40,30,24,0.7)'; for (let i = 0; i < 6; i++) x.fillRect(38, 50 + i * 9, 40 + rnd() * 14, 3);
+    blotches(x, w, w, 5, '90,70,40', 0.3, 4, 12); blood(86, 100, 8, 0.6);
+  }
+  else if (kind === 'debris') {
+    for (let i = 0; i < 6; i++) { x.save(); x.translate(20 + rnd() * 90, 20 + rnd() * 90); x.rotate(rnd() * 3.14); x.fillStyle = `rgb(${70 + rnd() * 40},${48 + rnd() * 24},${28 + rnd() * 14})`; x.fillRect(-26, -3, 52 + rnd() * 20, 5 + rnd() * 3); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(-26, 1, 70, 2); x.restore(); }
+    for (let i = 0; i < 7; i++) { x.save(); x.translate(rnd() * w, rnd() * w); x.rotate(rnd() * 3); x.fillStyle = `rgba(${210 + rnd() * 30},${205 + rnd() * 30},${180 + rnd() * 30},0.9)`; x.fillRect(-8, -6, 14, 11); x.restore(); }
+    x.fillStyle = 'rgba(160,200,210,0.6)'; for (let i = 0; i < 10; i++) { x.beginPath(); x.moveTo(rnd() * w, rnd() * w); x.lineTo(rnd() * w, rnd() * w); x.lineTo(rnd() * w, rnd() * w); x.fill(); }
+  }
+  else if (kind === 'web') {
+    x.strokeStyle = 'rgba(225,225,230,0.55)'; x.lineWidth = 1;
+    for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * 126, Math.sin(a) * 126); x.stroke(); }
+    for (let r = 20; r < 126; r += 17) { x.beginPath(); for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2, rr = r - (i % 2) * 5 * 0 - 3; const px = Math.cos(a) * rr, py = Math.sin(a) * rr; if (i) x.quadraticCurveTo((px + Math.cos(a - 0.13) * rr) / 2 * 0.92, (py + Math.sin(a - 0.13) * rr) / 2 * 0.92, px, py); else x.moveTo(px, py); } x.stroke(); }
+  }
+  else if (kind === 'shaft') {
+    const g = x.createLinearGradient(0, 0, 0, w); g.addColorStop(0, 'rgba(160,190,255,0.5)'); g.addColorStop(1, 'rgba(160,190,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, w, w);
+    const gx = x.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(0,0,0,1)'); gx.addColorStop(0.5, 'rgba(0,0,0,0)'); gx.addColorStop(1, 'rgba(0,0,0,1)');
+    x.globalCompositeOperation = 'destination-out'; x.fillStyle = gx; x.fillRect(0, 0, w, w);
+  }
+  else if (kind === 'fire') {
+    for (const [r, col] of [[56, 'rgba(255,90,10,0.35)'], [36, 'rgba(255,150,30,0.6)'], [18, 'rgba(255,230,120,0.9)']]) {
+      const g = x.createRadialGradient(64, 78, 2, 64, 78, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,60,0,0)');
+      x.fillStyle = g; x.beginPath(); x.moveTo(64 - r * 0.5, 100); x.quadraticCurveTo(64 - r * 0.7, 54, 64, 128 - r * 1.8 - 30 + 30); x.quadraticCurveTo(64 + r * 0.7, 54, 64 + r * 0.5, 100); x.closePath(); x.fill();
+    }
+  }
+  return mk(c, false);
+}
+
+export function barrelTexture() {
+  const w = 128, h = 128, c = cv(w, h), x = c.getContext('2d');
+  x.fillStyle = '#7a3a22'; x.fillRect(0, 0, w, h);
+  blotches(x, w, h, 26, '110,50,20', 0.5, 6, 22); blotches(x, w, h, 18, '40,20,14', 0.5, 5, 18);
+  x.fillStyle = 'rgba(25,14,10,0.7)'; for (const y of [14, 54, 94]) x.fillRect(0, y, w, 6);
+  x.fillStyle = 'rgba(220,200,60,0.55)'; x.fillRect(0, 28, w, 14); x.fillStyle = 'rgba(20,20,20,0.6)'; for (let i = 0; i < 12; i++) { x.beginPath(); x.moveTo(i * 12, 28); x.lineTo(i * 12 + 6, 28); x.lineTo(i * 12 - 2, 42); x.lineTo(i * 12 - 8, 42); x.fill(); }
+  for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(${150 + rnd() * 50},${70 + rnd() * 30},20,0.55)`; x.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 6 + rnd() * 28); }
+  grain(x, w, h, 900, 0.35, true);
   return mk(c);
 }
