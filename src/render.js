@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { QUALITY, WEAPONS, PERKS, PLAYER } from './config.js';
 import { isDoorChar, isDigitChar } from './map.js';
 import * as T from './textures.js';
+import { setupForestScene, buildForestWorld, updateForest } from './forestview.js';
 import { buildZombieRig, styleZombie, poseZombie, buildGun } from './models.js';
 
 const WALL_H = 4.5;
@@ -76,7 +77,7 @@ export class Renderer {
   attachGame(game) {
     this.disposeAll();
     this.game = game;
-    this.floorAt = (x, z) => game.map.hAt(Math.floor(x), Math.floor(z));
+    this.floorAt = game.map.smooth ? ((x, z) => game.map.hAtF(x, z)) : ((x, z) => game.map.hAt(Math.floor(x), Math.floor(z)));
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x020204);
     this.scene.fog = new THREE.FogExp2(0x0a0b12, 0.040);
@@ -86,7 +87,7 @@ export class Renderer {
     this.tex = {
       glow: T.glowTexture(), fog: T.fogTexture(),
     };
-    this.scene.add(new THREE.AmbientLight(0x56607f, 2.3));
+    if (game.map.kind === 'forest') setupForestScene(this); else { this.camera.far = 90; this.gl.toneMappingExposure = 1.5; this.scene.add(new THREE.AmbientLight(0x56607f, 2.3)); }
     this.buildLights();
     this.buildWorld();
     this.buildProps();
@@ -120,8 +121,17 @@ export class Renderer {
     g.map.lamps.forEach((lp, i) => {
       const m = new THREE.Mesh(bulb, new THREE.MeshBasicMaterial({ color: lp.color }));
       m.position.set(lp.x, lp.y, lp.z); this.scene.add(m);
-      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, WALL_H - lp.y, 4), new THREE.MeshBasicMaterial({ color: 0x15110e }));
-      chain.position.set(lp.x, lp.y + (WALL_H - lp.y) / 2, lp.z); this.scene.add(chain);
+      if (g.map.kind === 'forest') {
+        if (lp.pole !== null) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, lp.y - lp.pole, 5), new THREE.MeshLambertMaterial({ color: 0x3a2d22 }));
+          pole.position.set(lp.x, lp.pole + (lp.y - lp.pole) / 2, lp.z); this.scene.add(pole);
+          const cage = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.26), new THREE.MeshBasicMaterial({ color: lp.color, transparent: true, opacity: 0.85 }));
+          cage.position.copy(m.position); cage.position.y -= 0.05; this.scene.add(cage);
+        }
+      } else {
+        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, WALL_H - lp.y, 4), new THREE.MeshBasicMaterial({ color: 0x15110e }));
+        chain.position.set(lp.x, lp.y + (WALL_H - lp.y) / 2, lp.z); this.scene.add(chain);
+      }
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: lp.color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
       sp.scale.set(2.4, 2.4, 1); sp.position.copy(m.position); this.scene.add(sp);
       this.lampMeshes.push({ m, sp, base: 0.7 });
@@ -167,6 +177,7 @@ export class Renderer {
 
   // ---------- mundo ----------
   buildWorld() {
+    if (this.game.map.kind === 'forest') return buildForestWorld(this);
     const g = this.game, m = g.map, W = m.W, H = m.H;
     const kindAt = (x, z, ch) => {
       if (ch === 'T') return 'stage';
@@ -565,6 +576,9 @@ export class Renderer {
       case 'kill':
         for (let i = 0; i < 14; i++) this.blood.emit(e.x, (e.y || 0) + 0.6 + Math.random() * 0.9, e.z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, 1.2, 0.4 + Math.random() * 0.2, 0.02, 0.02);
         break;
+      case 'rise':
+        for (let i = 0; i < 14; i++) this.blood.emit(e.x + (Math.random() - 0.5), e.y + 0.1, e.z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, 1 + Math.random() * 2.5, (Math.random() - 0.5) * 2, 1.0, 0.3, 0.22, 0.12);
+        break;
       case 'boardTear':
         for (let i = 0; i < 8; i++) this.blood.emit(e.x, 1.2 + Math.random() * 0.6, e.z, (Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3, 1.0, 0.42, 0.28, 0.14);
         break;
@@ -691,6 +705,7 @@ export class Renderer {
     const ads = p.ads; cam.fov = 74 - ads * 14 + (p.sprinting ? 4 : 0); cam.updateProjectionMatrix();
 
     this.updateLights(dt);
+    if (g.map.kind === 'forest') updateForest(this, dt);
     this.syncZombies(dt);
     this.syncWorld(dt);
     this.updateFx(dt);

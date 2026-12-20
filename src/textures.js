@@ -293,3 +293,75 @@ export function wallbuyTexture(def) {
   x.fillStyle = '#ffd24a'; x.font = 'bold 22px sans-serif'; x.fillText(`${def.price}`, 128, 140);
   return mk(c, false);
 }
+
+// ---------- Floresta ----------
+export function groundTexture() {
+  const w = 256, c = cv(w, w), x = c.getContext('2d');
+  x.fillStyle = '#b4b4b4'; x.fillRect(0, 0, w, w);
+  blotches(x, w, w, 40, '60,60,60', 0.45, 10, 40);
+  blotches(x, w, w, 30, '200,200,200', 0.3, 8, 30);
+  grain(x, w, w, 900, 0.25, true); grain(x, w, w, 500, 0.2, false);
+  for (let i = 0; i < 70; i++) { // pedrinhas
+    const px = rnd() * w, py = rnd() * w, r = 1.5 + rnd() * 3;
+    x.fillStyle = `rgba(${90 + rnd() * 80},${90 + rnd() * 80},${90 + rnd() * 80},0.9)`;
+    x.beginPath(); x.ellipse(px, py, r, r * 0.7, rnd() * 3, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 90; i++) { // folhas secas e capim
+    const px = rnd() * w, py = rnd() * w;
+    x.strokeStyle = rnd() < 0.5 ? 'rgba(40,40,30,0.6)' : 'rgba(210,210,190,0.5)'; x.lineWidth = 1;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 7, py - 3 - rnd() * 6); x.stroke();
+  }
+  return mk(c);
+}
+
+export function rockTexture() {
+  const w = 128, c = cv(w, w), x = c.getContext('2d');
+  x.fillStyle = '#6d6f78'; x.fillRect(0, 0, w, w);
+  for (let i = 0; i < 9; i++) { // estratos
+    const y0 = i * 15 + rnd() * 6;
+    x.fillStyle = `rgba(${rnd() < 0.5 ? '30,32,40' : '150,155,170'},${0.12 + rnd() * 0.18})`;
+    x.fillRect(0, y0, w, 6 + rnd() * 9);
+  }
+  blotches(x, w, w, 22, '20,24,30', 0.5, 8, 28);
+  blotches(x, w, w, 8, '70,100,60', 0.32, 8, 22); // musgo
+  for (let i = 0; i < 24; i++) { // rachaduras
+    x.strokeStyle = 'rgba(10,12,16,0.55)'; x.lineWidth = 1; x.beginPath();
+    let px = rnd() * w, py = rnd() * w; x.moveTo(px, py);
+    for (let k = 0; k < 4; k++) { px += (rnd() - 0.5) * 18; py += 4 + rnd() * 10; x.lineTo(px, py); }
+    x.stroke();
+  }
+  grain(x, w, w, 900, 0.4, true); grain(x, w, w, 500, 0.3, false);
+  return mk(c);
+}
+
+export function skyTexture() {
+  const w = 512, h = 256, c = cv(w, h), x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#050a1c'); g.addColorStop(0.55, '#10234a'); g.addColorStop(1, '#2b4676');
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {
+    const a = 0.35 + rnd() * 0.65, y = rnd() * h * 0.8;
+    x.fillStyle = `rgba(255,255,${220 + rnd() * 35},${a * (1 - y / h)})`;
+    const s = rnd() < 0.08 ? 2 : 1; x.fillRect(rnd() * w, y, s, s);
+  }
+  blotches(x, w, h, 7, '120,150,220', 0.1, 40, 90);
+  return mk(c, false);
+}
+
+export function moonTexture() {
+  const s = 128, c = cv(s, s), x = c.getContext('2d');
+  let g = x.createRadialGradient(64, 64, 8, 64, 64, 64);
+  g.addColorStop(0, 'rgba(210,225,255,0.9)'); g.addColorStop(0.3, 'rgba(150,185,255,0.25)'); g.addColorStop(1, 'rgba(120,160,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, s, s);
+  x.fillStyle = '#eef3ff'; x.beginPath(); x.arc(64, 64, 17, 0, 7); x.fill();
+  x.fillStyle = 'rgba(150,165,200,0.5)'; x.beginPath(); x.arc(58, 60, 4, 0, 7); x.arc(70, 69, 3, 0, 7); x.fill();
+  return mk(c, false);
+}
+
+export function barkTexture() {
+  const w = 64, c = cv(w, w), x = c.getContext('2d');
+  x.fillStyle = '#4a3526'; x.fillRect(0, 0, w, w);
+  for (let i = 0; i < w; i += 4) { x.fillStyle = `rgba(0,0,0,${0.15 + rnd() * 0.3})`; x.fillRect(i, 0, 2, w); }
+  grain(x, w, w, 200, 0.4, true);
+  return mk(c);
+}

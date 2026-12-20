@@ -6,6 +6,7 @@ import {
 } from './config.js';
 import { buildMap, isSolidChar, charHeight, isDoorChar, isDigitChar } from './map.js';
 import { Nav } from './nav.js';
+import { buildForest } from './forest.js';
 
 function mulberry32(a) {
   return function () {
@@ -31,7 +32,7 @@ export class Game {
     this.rand = mulberry32(opts.seed ?? (Date.now() & 0x7fffffff));
     this.quality = opts.quality || 'medium';
     this.maxAlive = QUALITY[this.quality].maxAlive;
-    this.map = buildMap();
+    this.map = opts.map === 'floresta' ? buildForest() : buildMap();
     this.events = [];
     this.time = 0;
     this.round = 0;
@@ -68,6 +69,7 @@ export class Game {
       invuln: 0, meleeCool: 0, grenadeCool: 0, stepDist: 0, repairT: 0, prompt: null, emptyClicked: false,
       swapT: 0,
     };
+    if (m.smooth) this.player.y = m.hAtF(m.start.x, m.start.z);
     this.nav.update(this.player.x, this.player.z);
   }
 
@@ -84,8 +86,8 @@ export class Game {
 
   // ---------- relevo ----------
   // Altura do piso (ou do topo do móvel) de uma célula
-  topOf(ch, fh) {
-    if (ch === '#' || isDoorChar(ch) || isDigitChar(ch)) return 4.5;
+  topOf(ch, fh, i) {
+    if (ch === '#' || isDoorChar(ch) || isDigitChar(ch)) return this.map.wt && i !== undefined ? this.map.wt[i] : 4.5;
     if (ch === ' ') return 0;
     return fh + charHeight(ch);
   }
@@ -95,15 +97,23 @@ export class Game {
     if (cx < 0 || cx >= m.W || cz < 0 || cz >= m.H) return y < 0;
     const ch = m.g[cz][cx], fh = m.h[cz * m.W + cx];
     if (ch === 'w') return y < fh + 0.9 || y > fh + 2.4;
-    return y < this.topOf(ch, fh);
+    return y < this.topOf(ch, fh, cz * m.W + cx);
   }
   ceilAt(x, z) {
+    const m = this.map;
+    if (m.roof) {
+      const cx = Math.floor(x), cz = Math.floor(z);
+      if (cx < 0 || cz < 0 || cx >= m.W || cz >= m.H) return 60;
+      const r = m.roof[cz * m.W + cx];
+      return r > 0 ? r : 60;
+    }
     for (const c of this.map.ceilings) if (x >= c.x0 && x < c.x1 && z >= c.z0 && z < c.z1) return c.y;
     return 4.6;
   }
   // Piso sob um círculo (raio r) em (x,z), para quem está na altura y
   groundAt(x, z, y, r = 0.2) {
     const m = this.map, W = m.W;
+    if (m.smooth) return m.hAtF(x, z);
     let best = -Infinity;
     const x0 = Math.floor(x - r), x1 = Math.floor(x + r), z0 = Math.floor(z - r), z1 = Math.floor(z + r);
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
@@ -203,7 +213,7 @@ export class Game {
     let best = null;
     const R = 0.38 + (assist ? 0.12 : 0), HR = 0.22 + (assist ? 0.08 : 0);
     for (const z of this.zombies) {
-      if (z.state === 'dead') continue;
+      if (z.state === 'dead' || z.state === 'rise') continue;
       const cxz = z.x - ox, czz = z.z - oz;
       if (cxz * cxz + czz * czz > (maxT + 2) * (maxT + 2)) continue;
       // cabeça
@@ -422,7 +432,7 @@ export class Game {
 
   pushOutOfZombies(p) {
     for (const z of this.zombies) {
-      if (z.state === 'dead' || z.state === 'toWin' || z.state === 'tear' || Math.abs(z.y - p.y) > 1.0) continue;
+      if (z.state === 'dead' || z.state === 'toWin' || z.state === 'tear' || z.state === 'rise' || Math.abs(z.y - p.y) > 1.0) continue;
       const dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz), min = PLAYER.radius + 0.3;
       if (d < min && d > 1e-4) { p.x += dx / d * (min - d); p.z += dz / d * (min - d); this.resolveWalls(p, PLAYER.radius); }
     }
@@ -510,6 +520,7 @@ export class Game {
       if (cx >= 0 && cx < m.W && cz >= 0 && cz < m.H) {
         const ch = m.g[cz][cx], fh = m.h[cz * m.W + cx];
         floor = (ch === '#' || ch === 'w' || isDoorChar(ch) || isDigitChar(ch)) ? fh : this.topOf(ch, fh);
+        if (m.smooth && floor === fh) floor = m.hAtF(g.x, g.z);
       }
       if (g.y < floor + 0.1) { g.y = floor + 0.1; g.vy = -g.vy * 0.35; g.vx *= 0.72; g.vz *= 0.72; if (Math.abs(g.vy) < 0.6) g.vy = 0; }
       const ceil = this.ceilAt(g.x, g.z) - 0.4;
@@ -798,6 +809,7 @@ export class Game {
   spawnZombie() {
     const win = this.pickWindow();
     if (!win) return false;
+    if (win.kind === 'spawn') return this.spawnRising(win);
     const r = this.round, rnd = this.rand();
     let type = 'walk';
     const sprintP = clamp((r - 5) * 0.12, 0, 0.65);
@@ -818,6 +830,35 @@ export class Game {
     this.zombies.push(z);
     this.spawn.spawned++;
     this.emit('spawn', { id: z.id });
+    return true;
+  }
+
+  // Floresta: o zumbi sai do chão numa marca de nascimento
+  spawnRising(win) {
+    const r = this.round, rnd = this.rand();
+    let type = 'walk';
+    const sprintP = clamp((r - 5) * 0.12, 0, 0.65);
+    const runP = clamp((r - 1) * 0.22, 0, 0.75);
+    if (rnd < sprintP) type = 'sprint'; else if (rnd < sprintP + runP * (1 - sprintP)) type = 'run';
+    const base = type === 'walk' ? 1.35 : type === 'run' ? 2.7 : 4.3;
+    const m = this.map;
+    let x = win.cx, zz = win.cz;
+    for (let k = 0; k < 6; k++) {
+      const tx = win.cx + (this.rand() - 0.5) * 2.6, tz = win.cz + (this.rand() - 0.5) * 2.6;
+      if (!this.solidAt(Math.floor(tx), Math.floor(tz))) { x = tx; zz = tz; break; }
+    }
+    const hp = zombieHealth(r);
+    const z = {
+      id: this.nextZid++, x, z: zz, y: m.hAtF(x, zz), yaw: this.rand() * 6.28,
+      hp, maxHp: hp, speed: base * (0.9 + this.rand() * 0.2), type, state: 'rise', win, off: 0,
+      tear: { x, z: zz }, tearTimer: 0, attackCool: 0.5, attackT: -1, stagger: 0, hitFlash: 0,
+      anim: this.rand() * 10, climbT: 0, deadT: 0, yOff: -2.2, groanT: 2 + this.rand() * 5, swing: 0,
+      skin: Math.floor(this.rand() * 4), outfit: Math.floor(this.rand() * 6), deathDir: 0,
+    };
+    this.zombies.push(z);
+    this.spawn.spawned++;
+    this.emit('spawn', { id: z.id });
+    this.emit('rise', { x, y: z.y, z: zz });
     return true;
   }
 
@@ -891,6 +932,14 @@ export class Game {
           z.x = z.from.x + (z.to.x - z.from.x) * t; z.z = z.from.z + (z.to.z - z.from.z) * t;
           z.yOff = Math.sin(Math.PI * t) * 0.3;
           if (t >= 1) { z.state = 'hunt'; z.yOff = 0; z.win.attackers = Math.max(0, z.win.attackers - 1); }
+          break;
+        }
+        case 'rise': {
+          z.climbT += dt / 1.7;
+          const k = Math.min(1, z.climbT);
+          z.yOff = -2.2 * (1 - k) * (1 - k * 0.3);
+          z.y = this.groundAt(z.x, z.z, z.y);
+          if (k >= 1) { z.state = 'hunt'; z.yOff = 0; }
           break;
         }
         case 'hunt': this.huntPlayer(z, dt); break;

@@ -14,7 +14,7 @@ const params = new URLSearchParams(location.search);
 const defaults = () => {
   const mobile = matchMedia('(pointer: coarse)').matches;
   const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 3;
-  return { quality: mobile ? (weak ? 'low' : 'medium') : 'high', sens: 1, auto: false, fireLook: true, sound: true, best: 0 };
+  return { quality: mobile ? (weak ? 'low' : 'medium') : 'high', sens: 1, auto: false, fireLook: true, sound: true, best: 0, map: 'teatro' };
 };
 function loadSettings() {
   try { return Object.assign(defaults(), JSON.parse(localStorage.getItem('tdm-settings') || '{}')); } catch { return defaults(); }
@@ -22,6 +22,7 @@ function loadSettings() {
 function saveSettings() { try { localStorage.setItem('tdm-settings', JSON.stringify(settings)); } catch { /* sem armazenamento */ } }
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
+if (params.get('map')) settings.map = params.get('map');
 
 // ---------- inicialização ----------
 const canvas = $('game');
@@ -29,7 +30,7 @@ const input = new Input(document.body);
 const audio = new GameAudio();
 const hud = new Hud();
 const layout = new Layout();
-let game = new Game({ quality: settings.quality, seed: params.get('seed') ? +params.get('seed') : undefined });
+let game = new Game({ quality: settings.quality, map: settings.map, seed: params.get('seed') ? +params.get('seed') : undefined });
 let renderer;
 try { renderer = new Renderer(canvas, game, settings.quality); }
 catch (err) {
@@ -42,6 +43,7 @@ if (input.touchMode) document.body.classList.add('touch');
 else { $('help-touch').style.display = 'none'; $('help-kb').style.display = 'block'; }
 
 // controles do menu
+$('opt-map').value = settings.map; $('opt-map').onchange = (e) => { settings.map = e.target.value; saveSettings(); location.reload(); };
 $('opt-q').value = settings.quality; $('opt-s').value = settings.sens; $('opt-a').checked = settings.auto; $('opt-m').checked = settings.sound; $('opt-f').checked = settings.fireLook;
 $('opt-q').onchange = (e) => { settings.quality = e.target.value; saveSettings(); location.reload(); };
 $('opt-s').oninput = (e) => { settings.sens = +e.target.value; input.sens = settings.sens; saveSettings(); };
@@ -68,7 +70,7 @@ $('edit-done').onclick = doneEdit;
 $('edit-reset').onclick = () => { layout.reset(); layout.setEditing(true); };
 
 function newGame() {
-  game = new Game({ quality: settings.quality });
+  game = new Game({ quality: settings.quality, map: settings.map });
   renderer.attachGame(game);
   hud.reset();
   input.release();

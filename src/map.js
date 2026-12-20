@@ -175,7 +175,7 @@ export function buildMap() {
   return finalizeMap(g, W, H);
 }
 
-function finalizeMap(g, W, H) {
+export function finalizeMap(g, W, H, opts = {}) {
   const at = (x, z) => (x < 0 || x >= W || z < 0 || z >= H) ? ' ' : g[z][x];
   const isZoneCell = (ch) => {
     if (ch === ' ' || ch === '#' || ch === 'w') return false;
@@ -216,8 +216,8 @@ function finalizeMap(g, W, H) {
     if (x >= 12 && x <= 47 && z >= 14 && z <= 32) return -0.2 * Math.floor((32 - z) / 2); // arquibancada
     return 0;
   };
-  const h = new Float32Array(W * H);
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+  const h = opts.h || new Float32Array(W * H);
+  if (!opts.h) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     const ch = g[z][x];
     h[z * W + x] = (ch === ' ' || ch === '#' || ch === 'w' || isDigitChar(ch)) ? 0 : rawH(x, z) || 0;
   }
@@ -325,7 +325,7 @@ function finalizeMap(g, W, H) {
   }
 
   // Luminárias (posições dos lustres e lâmpadas)
-  const lamps = [
+  const lamps = opts.lamps || [
     { x: 30, y: 3.4, z: 39, color: 0xffb066, i: 1.5, d: 20 },   // foyer
     { x: 12, y: 3.2, z: 39, color: 0xffa050, i: 1.3, d: 18 },   // bar
     { x: 47, y: 3.2, z: 39, color: 0xb0c8ff, i: 1.2, d: 18 },   // projeção
@@ -348,7 +348,7 @@ function finalizeMap(g, W, H) {
 
   return {
     g, W, H, h, hAt, zoneId, zoneCount, zoneAt, doors, windows, wallbuys, perks, boxLocs, crates, lamps,
-    ceilings: [{ x0: 3, z0: 12, x1: 11, z1: 19, y: 1.0 }],
+    ceilings: opts.h ? [] : [{ x0: 3, z0: 12, x1: 11, z1: 19, y: 1.0 }],
     start, startZone, isZoneCell, at,
   };
 }
