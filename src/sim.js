@@ -462,7 +462,7 @@ export class Game {
     this.assistActive = !!input.aimAssist;
     if (trigger && !p.reload && this.time >= w.nextShot && p.swapT <= 0) {
       if (w.mag > 0) {
-        const ok = def.auto ? true : (!p.triggerHeld || input.autoFire);
+        const ok = true;   // segurar o botão repete o tiro em todas as armas (semiautomáticas respeitam o intervalo de cada uma)
         if (ok) { this.shoot(); p.emptyClicked = false; }
       } else {
         if (w.reserve > 0) this.startReload();
