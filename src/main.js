@@ -100,6 +100,10 @@ $('restart3').onclick = startFresh;
 $('keep').onclick = () => { show(''); mode = 'playing'; input.setEnabled(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'playing') pause(); });
 window.addEventListener('resize', () => renderer.resize());
+// perda de contexto WebGL (GPU do celular): impede o travamento e reajusta ao voltar
+const cv = document.getElementById('game');
+cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+cv.addEventListener('webglcontextrestored', () => { try { renderer.resize(); } catch (_) {} });
 window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 200));
 
 function statsHtml(g) {
