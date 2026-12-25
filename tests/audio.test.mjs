@@ -16,6 +16,9 @@ const res = await p.evaluate(async () => {
   t('ray', () => a.shot('raygun', 2, 2, 'raygun'));
   for (const k of ['help','shriek','cry','yell','wail']) t('scream ' + k, () => a.scream(k));
   ['walk','run','sprint'].forEach(ty => { for (let i = 0; i < 4; i++) { a.lastGroan = 0; t('groan', () => a.groan(5, 5, ty)); t('growl', () => a.growl(5, 5, ty)); } });
+  for (const k of ['hSpeech','hGurgle','hWail','hRasp']) for (let i=0;i<3;i++) t(k, () => a[k](a.out(4,4,0.3), a.ctx.currentTime, 1.2));
+  t('hJaw', () => a.hJaw(a.out(4,4,0.3), a.ctx.currentTime)); t('zattack', () => a.zattack(3,3)); t('kill', () => a.kill(3,3));
+  for (let i=0;i<30;i++) { a.lastGroan=0; a.voices=0; t('horror', () => a.horror(4,4,['walk','run','sprint'][i%3])); }
   t('glass', () => a.glass(4, 4)); t('creak', () => a.creak(3, 3)); t('twig', () => a.twig());
   t('whisper', () => a.whisper()); t('scrape', () => a.scrape()); t('swell', () => a.swell()); t('howl', () => a.howl()); t('owl', () => a.owl());
   for (let i = 0; i < 20; i++) { t('step', () => a.step(i % 2)); }
