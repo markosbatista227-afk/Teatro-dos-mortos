@@ -78,7 +78,7 @@ function newGame() {
 }
 
 function startPlaying() {
-  audio.init(); audio.setEnabled(settings.sound);
+  audio.init(); audio.setEnabled(settings.sound); audio.mapKind = settings.map === 'floresta' ? 'forest' : 'theatre';
   show(''); mode = 'playing'; input.setEnabled(true);
   if (input.touchMode) goFullscreen();
 }
@@ -113,7 +113,7 @@ function dispatch(ev) {
   renderer.handleEvent(ev);
   hud.onEvent(ev, game);
   switch (ev.type) {
-    case 'shot': audio.shot(ev.snd, ev.x, ev.z); break;
+    case 'shot': audio.shot(ev.snd, ev.x, ev.z, ev.weapon); break;
     case 'reloadStart': audio.reload(ev.weapon, ev.dur); break;
     case 'empty': audio.empty(); break;
     case 'melee': audio.melee(ev.hit); break;
@@ -125,7 +125,7 @@ function dispatch(ev) {
     case 'kill': audio.kill(ev.x, ev.z); break;
     case 'zattack': audio.zattack(ev.x, ev.z); break;
     case 'groan': audio.groan(ev.x, ev.z, ev.zt || 'walk'); break;
-    case 'boardTear': audio.boardTear(ev.x, ev.z); break;
+    case 'boardTear': audio.boardTear(ev.x, ev.z); if (Math.random() < 0.3) audio.glass(ev.x, ev.z, 0.8); break;
     case 'boardRepair': audio.boardRepair(); break;
     case 'step': audio.step(ev.sprint); break;
     case 'land': audio.step(true); audio.step(true); break;
@@ -138,7 +138,7 @@ function dispatch(ev) {
     case 'boxReady': audio.boxReady(); break;
     case 'boxTake': audio.pickup(); break;
     case 'boxTeddy': audio.teddy(); break;
-    case 'roundStart': audio.roundStart(ev.round); break;
+    case 'roundStart': audio.round = ev.round; audio.roundStart(ev.round); if (ev.round > 1) setTimeout(() => audio.scream(), 2500); break;
     case 'roundEnd': audio.roundEnd(); break;
     case 'revive': audio.perk(); break;
     case 'gameOver':
