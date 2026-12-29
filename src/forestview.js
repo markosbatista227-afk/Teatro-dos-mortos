@@ -1,4 +1,5 @@
 // Visual 3D da Floresta Sombria: terreno em relevo, montanhas, túneis, árvores, céu estrelado.
+import * as P from './procgeo.js';
 import * as THREE from 'three';
 import * as T from './textures.js';
 import { KIND } from './forest.js';
@@ -112,17 +113,19 @@ export function buildForestWorld(r) {
   const bark = new THREE.MeshLambertMaterial({ map: T.barkTexture(), color: 0xb09a86 });
   const leaf = new THREE.MeshLambertMaterial({ color: 0x2f6b43 });
   const leaf2 = new THREE.MeshLambertMaterial({ color: 0x3a7a4d });
-  instAt(new THREE.CylinderGeometry(0.18, 0.3, 2.6, 6), bark, trunks, 1.3);
-  instAt(new THREE.ConeGeometry(1.6, 3.2, 7), leaf, low, 3.6);
-  instAt(new THREE.ConeGeometry(1.15, 2.9, 7), leaf2, high, 5.6);
-  // árvores secas
+  const part = (list, k, n) => list.filter((_, i) => i % n === k);
+  const leafMat = new THREE.MeshLambertMaterial({ color: 0x3a7348, vertexColors: true, flatShading: true });
+  for (let k = 0; k < 3; k++) {   // 3 variações de pinheiro: cada uma com formas geradas por ruído
+    instAt(P.pineTrunk(k + 1), bark, part(trunks, k, 3), 0);
+    instAt(P.pineFoliage(k + 1, 4 + k), leafMat, part(low, k, 3), 0);
+  }
+  // árvores secas com galhos recursivos
   {
     const deadMat = new THREE.MeshLambertMaterial({ map: T.barkTexture(), color: 0x7a6a62 });
-    instAt(new THREE.CylinderGeometry(0.08, 0.28, 5.2, 5), deadMat, dead, 2.6);
-    const br = dead.map(([x, y, z, s]) => [x, y + 0 * s, z, s * 0.8]);
-    instAt(new THREE.CylinderGeometry(0.03, 0.09, 2.2, 4).rotateZ(1.0), deadMat, br, 3.8);
+    for (let k = 0; k < 2; k++) instAt(P.deadTreeGeo(k + 3), deadMat, part(dead, k, 2), 0);
   }
-  instAt(new THREE.IcosahedronGeometry(0.75, 0), new THREE.MeshLambertMaterial({ color: 0x356033, flatShading: true }), bushes, 0.35);
+  const bushMat = new THREE.MeshLambertMaterial({ color: 0x8a9f84, vertexColors: true, flatShading: true });
+  for (let k = 0; k < 3; k++) instAt(P.bushGeo(k + 1), bushMat, part(bushes, k, 3), 0);
 
   // ---- pedras, cogumelos brilhantes, troncos caídos ao longo das trilhas ----
   const rocks = [], shrooms = [], logs = [];
@@ -134,9 +137,10 @@ export function buildForestWorld(r) {
     else if (rr < 0.19) shrooms.push([x + 0.5, m.hAtF(x + 0.5, z + 0.5), z + 0.5, 0.7 + hash(x, z, 23) * 0.6]);
     else if (rr < 0.22) logs.push([x + 0.5, m.hAtF(x + 0.5, z + 0.5), z + 0.5, 1]);
   }
-  instAt(new THREE.DodecahedronGeometry(0.6, 0), new THREE.MeshLambertMaterial({ map: rockTex, color: 0x9a9ca8, flatShading: true }), rocks, 0.25);
-  instAt(new THREE.SphereGeometry(0.16, 6, 4).scale(1, 0.6, 1), new THREE.MeshBasicMaterial({ color: 0x7affc0 }), shrooms, 0.1);
-  instAt(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 6).rotateZ(Math.PI / 2), bark, logs, 0.22);
+  const stoneMat = new THREE.MeshLambertMaterial({ map: rockTex, color: 0x9a9ca8, flatShading: true });
+  for (let k = 0; k < 4; k++) instAt(P.rockGeo(k + 1, 0.5 + k * 0.1), stoneMat, part(rocks, k, 4), 0.18);
+  instAt(P.mushroomGeo(), new THREE.MeshBasicMaterial({ color: 0x7affc0 }), shrooms, 0);
+  for (let k = 0; k < 2; k++) instAt(P.logGeo(k + 1), bark, part(logs, k, 2), 0.2);
 
   // ---- marcas de nascimento: túmulo + cruz + brilho ----
   const moundMat = new THREE.MeshLambertMaterial({ color: 0x3b2c22 });

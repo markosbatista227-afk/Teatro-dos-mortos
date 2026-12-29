@@ -1,5 +1,6 @@
 // Modelos 3D low poly semi-realistas: zumbis articulados (mesclados por parte) e armas em primeira pessoa.
 import * as THREE from 'three';
+import { roundedBox } from './procgeo.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { zombieDetailTexture, faceTexture, shadowBlobTexture } from './textures.js';
 
@@ -7,7 +8,7 @@ import { zombieDetailTexture, faceTexture, shadowBlobTexture } from './textures.
 const R = { SKIN: 0, SHIRT: 1, PANTS: 2, DARK: 3, BONE: 4, BLOOD: 5, HAIR: 6, SLEEVE: 7, MOUTH: 8, LOWLEG: 9, RIB: 10, SCALP: 11 };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const cyl = (rt, rb, h, s = 7) => new THREE.CylinderGeometry(rt, rb, h, s, 1);
-const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const bx = (w, h, d) => { const r = Math.min(0.03, Math.min(w, h, d) * 0.32); return r > 0.004 ? roundedBox(w, h, d, r, 1) : new THREE.BoxGeometry(w, h, d); };   // membros com quinas suaves
 function prim(geo, role, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   const g = geo.clone();
   _m.compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));

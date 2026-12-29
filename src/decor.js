@@ -1,6 +1,7 @@
 // Decoração do teatro abandonado: decalques de sangue/rachaduras, entulho, teias, vigas, barris com fogo, feixes de luar.
 import * as THREE from 'three';
 import * as T from './textures.js';
+import * as P from './procgeo.js';
 const WALL_H = 4.5;
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -80,9 +81,9 @@ export function buildTheatreDecor(r) {
   BARREL_CELLS.forEach(([x, z], i) => {
     if (m.g[z]?.[x] !== 'c') return;
     const h = m.hAt(x, z), grp = new THREE.Group(); grp.position.set(x + 0.5, h, z + 0.5);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.37, 1.05, 12), bMat); body.position.y = 0.52; grp.add(body);
-    for (const y of [0.15, 0.55, 0.92]) { const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.415, 0.415, 0.035, 12), pipeMat); ring.position.y = y; grp.add(ring); }
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.03, 5, 14).rotateX(Math.PI / 2), pipeMat); lip.position.y = 1.05; grp.add(lip);
+    const body = new THREE.Mesh(P.barrelGeo(), bMat); body.position.y = 0; grp.add(body);
+    for (const [y, rr] of [[0.15, 0.378], [0.55, 0.422], [0.92, 0.383]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.016, 5, 16).rotateX(Math.PI / 2), pipeMat); ring.position.y = y; grp.add(ring); }
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.03, 5, 14).rotateX(Math.PI / 2), pipeMat); lip.position.y = 1.05; grp.add(lip);
     if (i % 2 === 0) {
       const coals = new THREE.Mesh(new THREE.CircleGeometry(0.36, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a22 })); coals.position.y = 1.02; grp.add(coals);
       const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));

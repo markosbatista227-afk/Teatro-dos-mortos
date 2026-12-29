@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { QUALITY, WEAPONS, PERKS, PLAYER } from './config.js';
 import { isDoorChar, isDigitChar } from './map.js';
 import * as T from './textures.js';
+import * as P from './procgeo.js';
 import { buildTheatreDecor, updateDecor, BARREL_CELLS } from './decor.js';
 import { setupForestScene, buildForestWorld, updateForest } from './forestview.js';
 import { buildZombieRig, styleZombie, poseZombie, buildGun } from './models.js';
@@ -244,11 +245,11 @@ export class Renderer {
     if (m.kind !== 'forest') cells.crate = cells.crate.filter(([x, z]) => !BARREL_CELLS.some(([bx, bz]) => bx === x && bz === z));
     // balcões
     const cr = T.woodTexture('#5b3f27', 32); cr.repeat.set(1, 1);
-    inst(new THREE.BoxGeometry(1, 1.1, 1), new THREE.MeshLambertMaterial({ map: cr }), cells.crate, 0.55, true);
+    inst(P.roundedBox(1, 1.1, 1, 0.07, 2), new THREE.MeshLambertMaterial({ map: cr }), cells.crate, 0.55, true);
     // poltronas
     const velvet = new THREE.MeshLambertMaterial({ map: T.curtainTexture(), color: 0xcc8888 });
-    const seatBase = inst(new THREE.BoxGeometry(0.82, 0.42, 0.72), velvet, cells.seat, 0.25, true);
-    const seatBack = new THREE.InstancedMesh(new THREE.BoxGeometry(0.82, 0.78, 0.12), velvet, Math.max(1, cells.seat.length));
+    const seatBase = inst(P.seatCushionGeo(), velvet, cells.seat, 0.25, true);
+    const seatBack = new THREE.InstancedMesh(P.seatBackGeo(), velvet, Math.max(1, cells.seat.length));
     { const mt = new THREE.Matrix4(); cells.seat.forEach(([x, z], i) => { mt.makeTranslation(x + 0.5, 0.62 + m.hAt(x, z), z + 0.88); seatBack.setMatrixAt(i, mt); }); seatBack.count = cells.seat.length; this.scene.add(seatBack); }
 
     // cortinas do palco
@@ -377,9 +378,9 @@ export class Renderer {
       const mats = [body, body, body, body, body, body];
       const fi = pk.face.x === 1 ? 0 : pk.face.x === -1 ? 1 : pk.face.z === 1 ? 4 : 5;
       mats[fi] = lab;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.1, 0.92), mats);
+      const mesh = new THREE.Mesh(P.roundedBox(0.92, 2.1, 0.92, 0.07, 2), mats);
       mesh.position.set(pk.cx, 1.05 + pk.fh, pk.cz); this.scene.add(mesh);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.16, 0.96), new THREE.MeshBasicMaterial({ color: def.color }));
+      const top = new THREE.Mesh(P.roundedBox(0.96, 0.16, 0.96, 0.05, 1), new THREE.MeshBasicMaterial({ color: def.color }));
       top.position.set(pk.cx, 2.12 + pk.fh, pk.cz); this.scene.add(top);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: def.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
       sp.scale.set(3, 3, 1); sp.position.set(pk.cx + pk.face.x * 0.7, 1.6 + pk.fh, pk.cz + pk.face.z * 0.7); this.scene.add(sp);
@@ -388,7 +389,7 @@ export class Renderer {
     for (const cr of m.crates) {
       const grp = new THREE.Group(); grp.position.set(cr.cx - cr.face.x * 0.1, cr.fh, cr.cz - cr.face.z * 0.1);
       grp.rotation.y = Math.atan2(cr.face.x, cr.face.z);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.5), new THREE.MeshLambertMaterial({ color: 0x3a4a2a }));
+      const body = new THREE.Mesh(P.roundedBox(0.8, 0.6, 0.5, 0.06, 2), new THREE.MeshLambertMaterial({ color: 0x3a4a2a }));
       body.position.y = 0.5; grp.add(body);
       const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.3), new THREE.MeshBasicMaterial({ map: T.labelTexture([{ text: 'MUNIÇÃO', size: 52, color: '#f1e6c0' }], { w: 256, h: 100, bg: '#262d1c', border: '#8f9a60' }) }));
       lab.position.set(0, 0.55, 0.255); grp.add(lab);
@@ -400,10 +401,10 @@ export class Renderer {
       grp.rotation.y = Math.atan2(loc.face.x, loc.face.z);
       const wood = new THREE.MeshLambertMaterial({ map: T.woodTexture('#3a2514', 40), color: 0xaa8866 });
       const trim = new THREE.MeshLambertMaterial({ color: 0x9c7c32 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.55, 0.62), wood); body.position.y = 0.4; grp.add(body);
+      const body = new THREE.Mesh(P.roundedBox(1.05, 0.55, 0.62, 0.05, 2), wood); body.position.y = 0.4; grp.add(body);
       for (const x of [-0.45, 0.45]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.66), trim); t.position.set(x, 0.4, 0); grp.add(t); }
       const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.68, -0.31); grp.add(lidPivot);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 0.62), wood); lid.position.z = 0.31; lidPivot.add(lid);
+      const lid = new THREE.Mesh(P.roundedBox(1.05, 0.12, 0.62, 0.04, 1), wood); lid.position.z = 0.31; lidPivot.add(lid);
       const q = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshBasicMaterial({ map: T.labelTexture([{ text: '?', size: 120, color: '#7fd0ff', shadow: '#2090ff' }], { w: 128, h: 128 }), transparent: true }));
       q.position.set(0, 0.45, 0.32); grp.add(q);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x66bbff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
